@@ -1,954 +1,422 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WatchLog</title>
+<title>Band Picker</title>
+<link rel="icon" type="image/png" href="spin.png">
+<link rel="apple-touch-icon" href="spin.png">
 <style>
-  :root {
-    color-scheme: light;
-    --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0; --grid: #ececea;
-    --text-primary: #191919; --text-secondary: #666666;
-    --series-1: #257de0; --series-1-hover: #1a63b8; --accent-ink: #ffffff;
-    --good: #0aac23; --bad: #d64545;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
-      --text-primary: #efefef; --text-secondary: #9c9c9c;
-      --series-1: #338ced; --series-1-hover: #5aa3f2; --accent-ink: #0b0b0b;
-    }
-  }
+  :root { --bg:#111418; --card:#1b2027; --text:#e8eaed; --muted:#8b939e; --accent:#ff6b3d; --ok:#3ccf7a; --err:#ff5c5c; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--surface-0); color: var(--text-primary);
-         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-  h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
-  .sub { color: var(--text-secondary); margin: 4px 0 0; font-size: 14px; }
-  .head-tools { display: flex; align-items: center; gap: 10px; }
-  select, input { font: inherit; }
-  .yearsel { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font-weight: 600; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 8px;
-         background: var(--series-1); color: var(--accent-ink); font-weight: 600; text-decoration: none; border: 0; cursor: pointer; }
-  .btn:hover { background: var(--series-1-hover); }
-  .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border); font-weight: 500; padding: 5px 11px; font-size: 13px; }
-  .btn.ghost:hover { border-color: var(--series-1); }
-  .btn[disabled] { opacity: .6; cursor: progress; }
-
-  .tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--border); margin-bottom: 16px; }
-  .tab { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 600; padding: 7px 16px; border-radius: 7px; cursor: pointer; }
-  .tab[aria-selected="true"] { background: var(--series-1); color: var(--accent-ink); }
-  .tab:not([aria-selected="true"]):hover { color: var(--text-primary); }
-
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-  .kpi, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; }
-  .kpi { padding: 16px 18px; }
-  .kpi .label { color: var(--text-secondary); font-size: 13px; }
-  .kpi .value { font-size: 32px; font-weight: 650; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .card { padding: 18px 20px 20px; }
-  .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; gap: 8px; }
-  .card h2 { font-size: 16px; margin: 0; }
-  .note { color: var(--text-secondary); font-size: 12.5px; margin: 2px 0 0; }
-  .toggle { background: none; border: 1px solid var(--border); color: var(--text-secondary); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
-  .toggle:hover { color: var(--text-primary); }
-  .charts { margin-bottom: 16px; padding: 20px 22px 4px; }
-  .panels { columns: 2 340px; column-gap: 44px; column-rule: 1px solid var(--border); }
-  .panels > .chart { break-inside: avoid; margin-bottom: 26px; }
-  .chart .card-head { margin-bottom: 10px; }
-  .chart h2 { font-size: 15px; margin: 0; }
-  .empty { color: var(--text-secondary); text-align: center; padding: 36px 20px; }
-
-  /* Activity (saving progress) */
-  .activity { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
-  .act { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--border); font-size: 13.5px; }
-  .act.ok { border-color: var(--good); } .act.err { border-color: var(--bad); }
-  .act img { width: 40px; border-radius: 4px; flex: none; }
-  .act .txt { flex: 1; } .act .txt a { color: var(--series-1); }
-  .act .dim { color: var(--text-secondary); }
-  .x { background: none; border: 0; color: var(--text-secondary); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
-
-  /* Watching now */
-  /* Summary: stats + watching now in one panel */
-  .summary { margin-bottom: 16px; padding: 18px 20px; }
-  .summary .kpis { margin: 0; gap: 0; }
-  .summary .kpi { background: none; border: 0; border-radius: 0; padding: 2px 18px; border-left: 1px solid var(--border); }
-  .summary .kpi:first-child { border-left: 0; padding-left: 0; }
-  .watching { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
-  .w-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .w-head h2 { font-size: 15px; margin: 0; }
-  .wrows { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
-  .wrow { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
-  .wrow .meta { flex: 1; min-width: 0; }
-  .wrow .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wrow .t a { color: inherit; text-decoration: none; } .wrow .t a:hover { color: var(--series-1); }
-  .wrow .s { color: var(--text-secondary); font-size: 12.5px; }
-  .wrow .acts { display: flex; flex-direction: column; gap: 6px; }
-
-  /* Bars */
-  .bars { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; row-gap: 2px; }
-  .bar-row { display: contents; }
-  .bar-label { color: var(--text-secondary); font-size: 13px; text-align: right; align-self: center; padding: 3px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .bar-track { position: relative; display: flex; align-items: center; min-height: 26px; cursor: pointer; outline: none; border-radius: 4px; }
-  .bar-track:focus-visible { box-shadow: 0 0 0 2px var(--series-1); }
-  .bar-track::before { content: ""; position: absolute; inset: 0; border-radius: 4px; background: var(--grid); opacity: 0; }
-  .bar-track:hover::before, .bar-track:focus-visible::before { opacity: .6; }
-  .bar { position: relative; height: 18px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
-  .bar.zero { min-width: 0; width: 0 !important; }
-  .bar-track:hover .bar { background: var(--series-1-hover); }
-  .bar-val { position: relative; margin-left: 8px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .bar-row.dim .bar { opacity: .35; }
-  .bar-row.sel .bar-label { color: var(--text-primary); font-weight: 650; }
-  .bar-row.sel .bar-track::before { opacity: .6; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-  th { color: var(--text-secondary); font-weight: 600; font-size: 12.5px; }
-  td.num, th.num { text-align: right; }
-  tr.total td { font-weight: 700; border-top: 2px solid var(--text-secondary); border-bottom: 0; }
-  tr.pick { cursor: pointer; }
-  tr.pick:hover td, tr.pick:focus-visible td { background: var(--grid); }
-  tr.pick.sel td { font-weight: 650; background: var(--grid); }
-
-  /* List */
-  .list-tools { display: flex; gap: 10px; margin-bottom: 10px; }
-  .list-tools input { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-0); color: var(--text-primary); }
-  .list-scroll { max-height: 520px; overflow: auto; }
-  .list-scroll th { position: sticky; top: 0; background: var(--surface-1); cursor: pointer; user-select: none; z-index: 1; }
-  .list-scroll th[aria-sort]::after { content: " ▾"; }
-  .list-scroll th[aria-sort="ascending"]::after { content: " ▴"; }
-  .mv { display: flex; align-items: center; gap: 10px; }
-  .thumb { width: 30px; height: 45px; border-radius: 3px; object-fit: cover; flex: none; background: var(--grid); display: inline-block; }
-  .wrow .thumb { width: 36px; height: 54px; }
-  .mv a { color: var(--text-primary); text-decoration: none; border-bottom: 1px solid var(--border); }
-  .mv a:hover { color: var(--series-1); border-color: var(--series-1); }
-  .mv small { color: var(--text-secondary); }
-  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font: inherit; font-size: 13px;
-          border: 1px solid var(--series-1); background: transparent; color: var(--text-primary); cursor: pointer; }
-  .chip b { font-weight: 650; } .chip span { color: var(--text-secondary); font-size: 15px; line-height: 1; }
-  .edit-btn { background: none; border: 1px solid transparent; color: var(--text-secondary); border-radius: 6px; cursor: pointer; font-size: 15px; line-height: 1; padding: 5px 7px; }
-  .edit-btn:hover, .edit-btn:focus-visible { color: var(--series-1); border-color: var(--border); }
-  td.act-cell { width: 1%; text-align: right; padding-left: 0; }
-  th.noclick { cursor: default !important; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .btn.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); font-weight: 600; }
-  .btn.danger:hover { background: var(--bad); color: #fff; }
-  .confirm { margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--bad); font-size: 13.5px; }
-  .confirm .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
-  .link { background: none; border: 0; padding: 0; color: var(--text-secondary); font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
-
-  .tooltip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
-    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px;
-    box-shadow: 0 4px 14px rgba(0,0,0,.12); opacity: 0; transition: opacity .08s; white-space: nowrap; }
-  .tooltip strong { display: block; } .tooltip span { color: var(--text-secondary); }
-  .error { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-  [hidden] { display: none !important; }
-
-  /* Dialog */
-  dialog { width: min(480px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: 14px;
-           background: var(--surface-1); color: var(--text-primary); box-shadow: 0 20px 50px rgba(0,0,0,.3); }
-  dialog::backdrop { background: rgba(0,0,0,.45); }
-  .dlg { padding: 22px 22px 20px; }
-  .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .dlg-head h2 { font-size: 18px; margin: 0; }
-  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-  .field label, .field .lbl { font-size: 13px; font-weight: 600; }
-  .hint { font-weight: 400; color: var(--text-secondary); }
-  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .field input, .field select { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-0); color: var(--text-primary); width: 100%; }
-  .field input:focus, .field select:focus { outline: 2px solid var(--series-1); outline-offset: -1px; }
-  .seg { align-self: flex-start; display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-  .seg label { padding: 7px 14px; cursor: pointer; font-weight: 500; font-size: 13.5px; }
-  .seg input { position: absolute; opacity: 0; pointer-events: none; }
-  .seg input:checked + span { color: var(--accent-ink); }
-  .seg label:has(input:checked) { background: var(--series-1); color: var(--accent-ink); }
-  .dlg-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 16px; }
-  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; background: var(--surface-0); border: 1px solid var(--bad); }
-  .steps { margin: 0 0 14px; padding-left: 20px; font-size: 13.5px; color: var(--text-secondary); }
-  .steps li { margin-bottom: 4px; } .steps a { color: var(--series-1); } .steps b { color: var(--text-primary); }
-  .tiny { font-size: 12.5px; color: var(--text-secondary); margin: 0; }
-
-  @media (max-width: 760px) {
-    .kpis { grid-template-columns: 1fr 1fr; }
-    .summary .kpis { row-gap: 14px; }
-    .summary .kpi:nth-child(odd) { border-left: 0; padding-left: 0; }
-  }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; padding:20px; }
+  .card { background:var(--card); border-radius:16px; padding:32px; width:100%; max-width:520px; text-align:center; }
+  h1 { margin:0 0 4px; font-size:1.4rem; }
+  .count { color:var(--muted); font-size:.9rem; margin-bottom:28px; }
+  .hint { color:var(--muted); font-size:.85rem; margin-top:12px; }
+  .wheel.off { opacity:.4; cursor:default; }
+  .wheel { width:180px; height:180px; display:block; margin:0 auto 16px; cursor:pointer;
+           border-radius:28px; filter:drop-shadow(0 8px 24px rgba(0,0,0,.45)); transition:transform .2s; }
+  .wheel:hover { transform:scale(1.04); }
+  .wheel.spinning { animation:spin .9s cubic-bezier(.2,.7,.3,1); }
+  @keyframes spin { from { transform:rotate(0); } to { transform:rotate(720deg); } }
+  @media (prefers-reduced-motion: reduce) { .wheel.spinning { animation:none; } }
+  .pick { min-height:90px; display:flex; align-items:center; justify-content:center;
+          font-size:2rem; font-weight:700; line-height:1.2; margin-bottom:24px; word-break:break-word; }
+  .pick.empty { color:var(--muted); font-size:1rem; font-weight:400; }
+  .album { font-size:1.15rem; font-weight:400; font-style:italic; color:var(--muted); margin-top:8px; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+  button { border:0; border-radius:10px; padding:14px 22px; font-size:1rem; font-weight:600; cursor:pointer; color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  .primary { background:var(--accent); }
+  .yes { background:var(--ok); color:#06210f; }
+  .ghost { background:transparent; color:var(--muted); border:1px solid #333a44; padding:8px 14px; font-size:.85rem; font-weight:500; }
+  .hidden { display:none !important; }
+  .status { min-height:1.2em; margin-top:14px; font-size:.85rem; color:var(--muted); }
+  .status.err { color:var(--err); }
+  details { margin-top:24px; text-align:left; color:var(--muted); font-size:.9rem; }
+  summary { cursor:pointer; }
+  ul { padding-left:20px; max-height:200px; overflow:auto; }
+  li { margin:4px 0; }
+  li button { margin-left:8px; padding:2px 8px; font-size:.75rem; }
+  .footer { margin-top:20px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .setup { text-align:left; background:#151a20; border-radius:12px; padding:16px; margin-top:20px; font-size:.9rem; }
+  .setup label { display:block; margin:10px 0 4px; color:var(--muted); }
+  .setup input { width:100%; padding:10px; border-radius:8px; border:1px solid #333a44; background:#0d1014; color:var(--text); font-size:.95rem; }
+  .setup .row { justify-content:flex-start; margin-top:14px; }
+  .setup button { padding:10px 16px; font-size:.9rem; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>WatchLog</h1>
-      <p class="sub" id="updated">Loading…</p>
-    </div>
-    <div class="head-tools">
-      <select class="yearsel" id="year" aria-label="Year"></select>
-      <button class="btn" id="add-btn" type="button" hidden>+ Add</button>
-    </div>
-  </header>
+<div class="card">
+  <img src="spin.png" alt="Spin the wheel" title="Spin" role="button" tabindex="0" class="wheel" id="wheel" onerror="this.style.display='none';document.getElementById('fallbackSpin').classList.remove('hidden')">
+  <div class="row hidden" id="fallbackSpin" style="margin-bottom:16px"><button class="primary" onclick="spinAndPick()">SPIN</button></div>
+  <h1>Band Picker</h1>
+  <div class="count" id="count">Loading…</div>
 
-  <div class="tabs" role="tablist" aria-label="View">
-    <button class="tab" role="tab" data-view="all">All</button>
-    <button class="tab" role="tab" data-view="movies">Movies</button>
-    <button class="tab" role="tab" data-view="tv">TV</button>
+  <div class="pick empty" id="pick">Tap SPIN to start</div>
+
+  <div class="row hidden" id="choiceRow">
+    <button class="yes" id="yesBtn">Yes</button>
+  </div>
+  <div class="hint hidden" id="spinHint">Not feeling it? Tap SPIN again.</div>
+
+  <div class="status" id="status"></div>
+
+  <details>
+    <summary>Already picked (<span id="pickedCount">0</span>)</summary>
+    <ul id="pickedList"></ul>
+  </details>
+
+  <div class="footer">
+    <button class="ghost" id="addBtn">+ Add artist</button>
+    <button class="ghost" id="refreshBtn">Refresh</button>
+    <button class="ghost" id="resetBtn">Reset all picks</button>
+    <button class="ghost" id="settingsBtn">Settings</button>
   </div>
 
-  <div id="error" class="error" hidden></div>
-  <div class="activity" id="activity"></div>
-  <section class="card summary">
-    <div class="kpis" id="kpis"></div>
-    <div class="watching" id="watching" hidden></div>
-  </section>
-  <section class="card charts"><div class="panels" id="panels"></div></section>
+  <div class="setup hidden" id="addForm">
+    <strong>Add an artist</strong>
+    <label for="artistInput">Artist / Band</label>
+    <input id="artistInput" placeholder="e.g. Tool" autocomplete="off">
+    <label for="albumInput">Album (optional)</label>
+    <input id="albumInput" placeholder="Leave blank for the artist in general" autocomplete="off">
+    <div class="row">
+      <button class="primary" id="saveAdd">Add to list</button>
+      <button class="ghost" id="cancelAdd">Cancel</button>
+    </div>
+  </div>
 
-  <section class="card">
-    <div class="card-head"><div><h2 id="list-title">All</h2><p class="note" id="list-note"></p></div></div>
-    <div class="chips" id="chips" hidden></div>
-    <div class="list-tools"><input id="search" type="search" placeholder="Search…" aria-label="Search"></div>
-    <div class="list-scroll"><table id="list-table"></table></div>
-  </section>
+  <div class="setup hidden" id="setup">
+    <strong>Connect this device to GitHub</strong>
+    <div style="color:var(--muted);margin-top:6px">Needed once per device so picks are saved to the shared list.</div>
+    <label for="repoInput">Repository (owner/name)</label>
+    <input id="repoInput" placeholder="your-username/band-picker" autocomplete="off">
+    <label for="tokenInput">GitHub token</label>
+    <input id="tokenInput" type="password" placeholder="github_pat_…" autocomplete="off">
+    <div class="row">
+      <button class="primary" id="saveSetup">Save</button>
+      <button class="ghost" id="forgetSetup">Forget token on this device</button>
+    </div>
+  </div>
 </div>
-<div class="tooltip" id="tooltip" role="tooltip"></div>
-
-<dialog id="dlg">
-  <!-- One-time token setup -->
-  <form class="dlg" id="token-form" hidden>
-    <div class="dlg-head"><h2>One-time setup</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
-    <ol class="steps">
-      <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a>.</li>
-      <li>Name it anything (e.g. <b>WatchLog</b>) and pick an expiration.</li>
-      <li><b>Repository access:</b> Only select repositories → <b id="repo-name">this repo</b>.</li>
-      <li><b>Permissions → Repository → Issues:</b> Read and write. Nothing else.</li>
-      <li>Generate it, copy it, and paste it here.</li>
-    </ol>
-    <div class="field"><label for="tok">Token</label><input id="tok" type="password" autocomplete="off" placeholder="github_pat_…" required></div>
-    <p class="tiny">Saved only in this browser on this device. It can only create issues in this one repo.</p>
-    <div class="dlg-actions"><span></span><button class="btn" type="submit">Save token</button></div>
-    <div class="msg" id="tok-msg" hidden></div>
-  </form>
-
-  <!-- Add: movie or TV season -->
-  <form class="dlg" id="add-form" hidden novalidate>
-    <div class="dlg-head"><h2 id="add-title">Add</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
-    <div class="field" id="kind-field">
-      <div class="seg" role="radiogroup" aria-label="What are you adding?">
-        <label><input type="radio" name="kind" value="movie" checked><span>Movie</span></label>
-        <label><input type="radio" name="kind" value="tv"><span>TV season</span></label>
-      </div>
-    </div>
-
-    <div id="movie-fields">
-      <div class="field"><label for="m-name">Movie name</label><input id="m-name" maxlength="200" autocomplete="off" placeholder="e.g. Project Hail Mary"></div>
-      <div class="row2">
-        <div class="field"><label for="m-rating">Rating <span class="hint">1–10</span></label><input id="m-rating" type="number" min="0" max="10" step="0.1" inputmode="decimal" placeholder="e.g. 7.5"></div>
-        <div class="field"><label for="m-date">Date watched</label><input id="m-date" type="date"></div>
-      </div>
-      <div class="row2">
-        <div class="field"><label for="m-year">Release year <span class="hint">optional</span></label><input id="m-year" inputmode="numeric" maxlength="4" placeholder="looked up if blank"></div>
-        <div class="field"><label for="m-status">Watch status</label><select id="m-status"><option>New</option><option>Rewatch</option><option>Unsure</option></select></div>
-      </div>
-      <div class="row2">
-        <div class="field"><label for="m-country">Country <span class="hint">optional</span></label><input id="m-country" maxlength="80" placeholder="looked up if blank" list="country-list"></div>
-        <div class="field"><label for="m-imdb">IMDb link <span class="hint" id="m-imdb-hint">optional</span></label><input id="m-imdb" maxlength="200" autocomplete="off" placeholder="if lookup is wrong"></div>
-      </div>
-      <p class="tiny">Tip: for remakes or shared titles, type the release year so the right version is matched.</p>
-    </div>
-
-    <div id="tv-fields" hidden>
-      <div class="row2" style="grid-template-columns: 1fr 90px">
-        <div class="field"><label for="t-show">Show</label><input id="t-show" maxlength="200" autocomplete="off" placeholder="e.g. Severance" list="show-list"></div>
-        <div class="field"><label for="t-season">Season</label><input id="t-season" type="number" min="1" step="1" value="1"></div>
-      </div>
-      <div class="row2">
-        <div class="field"><label for="t-progress">Progress</label>
-          <select id="t-progress"><option value="Watching">Watching (just started)</option><option value="Finished">Finished</option><option value="Dropped">Dropped</option></select></div>
-        <div class="field"><label for="t-start">Started</label><input id="t-start" type="date"></div>
-      </div>
-      <div class="row2" id="t-done">
-        <div class="field"><label for="t-finish">Finished</label><input id="t-finish" type="date"></div>
-        <div class="field"><label for="t-rating">Rating <span class="hint" id="t-rating-hint">1–10</span></label><input id="t-rating" type="number" min="0" max="10" step="0.1" inputmode="decimal" placeholder="e.g. 8"></div>
-      </div>
-      <div class="row2">
-        <div class="field"><label for="t-status">Watch status</label><select id="t-status"><option>New</option><option>Rewatch</option><option>Unsure</option></select></div>
-        <div class="field"><label for="t-country">Country <span class="hint">optional</span></label><input id="t-country" maxlength="80" placeholder="looked up if blank" list="country-list"></div>
-      </div>
-      <div class="field"><label for="t-imdb">IMDb link <span class="hint">optional, only if the lookup picks the wrong show</span></label><input id="t-imdb" maxlength="200" autocomplete="off" placeholder="https://www.imdb.com/title/tt…"></div>
-      <p class="tiny">Seasons count toward the year you finish them.</p>
-    </div>
-
-    <div class="dlg-actions">
-      <button class="link" type="button" data-forget id="forget-link">Forget token on this device</button>
-      <button class="btn danger" type="button" id="delete-btn" hidden>Delete</button>
-      <button class="btn" type="submit" id="add-submit">Save</button>
-    </div>
-    <div class="confirm" id="delete-confirm" hidden>
-      <span id="delete-text">Delete this?</span>
-      <div class="row"><button class="btn ghost" type="button" id="delete-no">Cancel</button><button class="btn danger" type="button" id="delete-yes">Yes, delete</button></div>
-    </div>
-    <div class="msg" id="add-msg" hidden></div>
-    <datalist id="country-list"></datalist><datalist id="show-list"></datalist>
-  </form>
-
-  <!-- Finish / drop a season -->
-  <form class="dlg" id="finish-form" hidden novalidate>
-    <div class="dlg-head"><h2 id="f-title">Finish season</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
-    <div class="field">
-      <div class="seg" role="radiogroup" aria-label="Outcome">
-        <label><input type="radio" name="outcome" value="Finished" checked><span>Finished</span></label>
-        <label><input type="radio" name="outcome" value="Dropped"><span>Dropped</span></label>
-      </div>
-    </div>
-    <div class="row2">
-      <div class="field"><label for="f-date">Date</label><input id="f-date" type="date"></div>
-      <div class="field"><label for="f-rating">Rating <span class="hint" id="f-rating-hint">1–10</span></label><input id="f-rating" type="number" min="0" max="10" step="0.1" inputmode="decimal" placeholder="e.g. 8.5"></div>
-    </div>
-    <p class="tiny" id="f-note"></p>
-    <div class="dlg-actions"><span></span><button class="btn" type="submit">Save</button></div>
-    <div class="msg" id="finish-msg" hidden></div>
-  </form>
-</dialog>
 
 <script>
-// ---------- Config ----------
-const REPO_OVERRIDE = "";      // e.g. "frulming/WatchLog" if the Add button can't find your repo
-const LEGACY_YEAR = 2026;      // movies logged before dates were tracked count toward this year
+const PICKS_FILE = 'picked.json';
+const BANDS_FILE = 'bands.csv';
+let bandsSha = null;    // GitHub needs this to update bands.csv
+const $ = id => document.getElementById(id);
 
-// ---------- Small helpers ----------
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = n => n.toLocaleString();
-const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const pad = n => String(n).padStart(2, "0");
-const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-function parseISO(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((s || "").trim());
-  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+let allBands = [];
+let picked = [];        // shared list, from picked.json in the repo
+let pickedSha = null;   // GitHub needs this to update the file
+let current = null;
+
+// ---------- settings (stored only in this browser) ----------
+function getSetting(k) { try { return localStorage.getItem('bandPicker.' + k) || ''; } catch { return ''; } }
+function setSetting(k, v) { try { v ? localStorage.setItem('bandPicker.' + k, v) : localStorage.removeItem('bandPicker.' + k); } catch {} }
+
+function guessRepo() {
+  // On GitHub Pages the URL looks like https://owner.github.io/repo/
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  const repo = location.pathname.split('/').filter(Boolean)[0];
+  return m && repo ? `${m[1]}/${repo}` : '';
 }
-const fmtDate = (d, withYear) => d ? `${MONTHS[d.getMonth()]} ${d.getDate()}${withYear ? ", " + d.getFullYear() : ""}` : "";
-const daysBetween = (a, b) => Math.round((b - a) / 86400000) + 1;
-function countBy(items, key) {
-  const m = new Map();
-  for (const it of items) { const k = key(it); if (k === null || k === undefined) continue; m.set(k, (m.get(k) || 0) + 1); }
-  return m;
+function repo() { return getSetting('repo') || guessRepo(); }
+function token() { return getSetting('token'); }
+
+// ---------- GitHub API ----------
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function b64decode(b64) {
+  const bin = atob(b64.replace(/\n/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function apiHeaders() {
+  const h = { 'Accept': 'application/vnd.github+json' };
+  if (token()) h['Authorization'] = 'Bearer ' + token();
+  return h;
 }
 
-// ---------- CSV ----------
-function parseCSV(text) {
-  const rows = []; let row = [], field = "", q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') q = false;
-      else field += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(field); rows.push(row); row = []; field = ""; }
-    else field += c;
+async function loadPicks() {
+  if (!repo()) throw new Error('Set your repository in Settings.');
+  const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${PICKS_FILE}?t=${Date.now()}`,
+                        { headers: apiHeaders(), cache: 'no-store' });
+  if (r.status === 404) { picked = []; pickedSha = null; return; }   // file not created yet
+  if (!r.ok) throw new Error(`Couldn't read picks from GitHub (${r.status}).`);
+  const data = await r.json();
+  pickedSha = data.sha;
+  try { picked = JSON.parse(b64decode(data.content)); } catch { picked = []; }
+  if (!Array.isArray(picked)) picked = [];
+}
+
+async function savePicks(newList, message) {
+  const body = { message, content: b64encode(JSON.stringify(newList, null, 2) + '\n') };
+  if (pickedSha) body.sha = pickedSha;
+  const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${PICKS_FILE}`,
+                        { method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body) });
+  if (r.status === 409 || r.status === 422) return false;   // someone else changed it first
+  if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token. Check it in Settings.');
+  if (!r.ok) throw new Error(`Couldn't save to GitHub (${r.status}).`);
+  pickedSha = (await r.json()).content.sha;
+  picked = newList;
+  return true;
+}
+
+// Re-read the latest list, apply a change, save; retry if another device saved in between.
+async function updatePicks(change, message) {
+  if (!token()) { openSetup(); throw new Error('Connect this device to GitHub first.'); }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await loadPicks();
+    if (await savePicks(change([...picked]), message)) return;
   }
-  if (field !== "" || row.length) { row.push(field); rows.push(row); }
-  return rows.filter(r => r.some(v => v.trim() !== ""));
-}
-function table(text) {
-  const [hdr = [], ...body] = parseCSV(text.replace(/^﻿/, ""));
-  const ix = {}; hdr.forEach((h, i) => ix[h.trim().toLowerCase()] = i);
-  return body.map(r => name => ix[name] === undefined ? "" : (r[ix[name]] || "").trim());
-}
-const normStatus = s => { s = (s || "").replace(/\s+/g, " ").trim(); return !s ? "New" : s === "New ?" ? "Unsure" : s; };
-const posterOk = p => /^https:\/\//.test(p || "");
-
-function toMovies(text) {
-  return table(text).map((get, row) => {
-    const year = parseInt(get("year"), 10), date = parseISO(get("date watched"));
-    return {
-      kind: "movie", title: get("movie name"), year, decade: Number.isFinite(year) ? Math.floor(year / 10) * 10 : null,
-      rating: parseFloat(get("rating")), country: get("country of origin"), status: normStatus(get("notes")),
-      imdb: get("imdb id"), poster: get("poster"), date,
-      countYear: date ? date.getFullYear() : LEGACY_YEAR,
-      row, orig: { "Movie Name": get("movie name"), "Year": get("year"), "Rating": get("rating"), "Notes": get("notes"), "Date Watched": get("date watched") },
-    };
-  });
-}
-function toSeasons(text) {
-  return table(text).map((get, row) => {
-    const start = parseISO(get("start date")), finish = parseISO(get("finish date")), state = get("state") || "Watching";
-    return {
-      kind: "season", title: get("show"), season: parseInt(get("season"), 10) || 1, start, finish, date: finish, state,
-      rating: parseFloat(get("rating")), country: get("country of origin"), status: normStatus(get("notes")),
-      aired: get("years aired"), imdb: get("imdb id"), poster: get("poster"),
-      days: start && finish ? daysBetween(start, finish) : null,
-      countYear: state !== "Watching" && finish ? finish.getFullYear() : null,
-      row, orig: { "Show": get("show"), "Season": get("season"), "Start Date": get("start date"), "Finish Date": get("finish date"), "State": get("state") },
-    };
-  });
+  throw new Error('The list kept changing. Try again.');
 }
 
-// ---------- State ----------
-let movies = [], seasons = [], lastText = "";
-const state = { year: new Date().getFullYear(), view: "all" };
-const filters = { all: new Map(), movies: new Map(), tv: new Map() };
-const sortState = { all: {}, movies: {}, tv: {} };
-try { const h = new URLSearchParams(location.hash.slice(1)); if (["all", "movies", "tv"].includes(h.get("view"))) state.view = h.get("view"); if (+h.get("year")) state.year = +h.get("year"); } catch {}
-
-// ---------- Dimensions (what a chart counts by) ----------
-const DIMS = {
-  type:    { name: "Type",    get: i => i.kind === "movie" ? "Movie" : "TV season", order: ["Movie", "TV season"] },
-  status:  { name: "Status",  get: i => i.status, order: ["New", "Unsure", "Rewatch"] },
-  outcome: { name: "Outcome", get: i => i.state, order: ["Finished", "Dropped"] },
-  decade:  { name: "Decade",  get: i => i.decade, label: v => `${v}s`, sort: (a, b) => a - b },
-  rating:  { name: "Rating",  get: i => Number.isFinite(i.rating) ? i.rating : null, sort: (a, b) => b - a },
-  country: { name: "Country", get: i => i.country || "Not set yet", byCount: true, last: "Not set yet" },
-  month:   { name: "Month",   get: i => i.date ? i.date.getMonth() : null, label: v => MONTHS[v], fill: () => monthsFor(state.year) },
-  weekday: { name: "Day",     get: i => i.date ? (i.date.getDay() + 6) % 7 : null, label: v => WEEKDAYS[v], fill: () => [0, 1, 2, 3, 4, 5, 6] },
-};
-function monthsFor(year) {
-  const now = new Date(), last = year === now.getFullYear() ? now.getMonth() : 11;
-  return Array.from({ length: last + 1 }, (_, i) => i);
-}
-const matches = view => i => [...filters[view]].every(([d, f]) => DIMS[d].get(i) === f.value);
-
-function entriesFor(dimKey, items) {
-  const d = DIMS[dimKey], counts = countBy(items, d.get);
-  let values = [...counts.keys()];
-  if (d.fill) values = [...new Set([...d.fill(), ...values])];
-  let list = values.map(v => ({ value: v, count: counts.get(v) || 0, label: d.label ? d.label(v) : String(v) }));
-  if (d.order) list.sort((a, b) => (d.order.indexOf(a.value) + 1 || 99) - (d.order.indexOf(b.value) + 1 || 99));
-  else if (d.byCount) list.sort((a, b) => (a.value === d.last) - (b.value === d.last) || b.count - a.count || a.label.localeCompare(b.label));
-  else list.sort((a, b) => (d.sort || ((x, y) => x - y))(a.value, b.value));
-  return list;
-}
-
-// ---------- Views ----------
-const VIEWS = {
-  all: {
-    title: "Everything",
-    items: () => [...movies, ...seasons].filter(i => i.countYear === state.year),
-    panels: items => [
-      { dim: "type", title: "Movies vs TV seasons" },
-      ...(items.some(i => i.date) ? [{ dim: "month", title: "By month", note: undatedNote(items) }] : []),
-      { dim: "rating", title: "Ratings", note: "Highest first" },
-      { dim: "country", title: "Country of origin" },
-    ],
-    cols: [
-      { k: "kind", h: "Type", v: i => i.kind === "movie" ? "Movie" : "TV", html: i => `<span class="pill">${i.kind === "movie" ? "Movie" : "TV"}</span>` },
-      { k: "title", h: "Title", v: i => i.title, html: titleCell },
-      { k: "date", h: "Date", v: i => i.date ? +i.date : 0, html: i => i.date ? fmtDate(i.date) : "—" },
-      { k: "rating", h: "Rating", num: true, v: i => Number.isFinite(i.rating) ? i.rating : -1, html: i => Number.isFinite(i.rating) ? i.rating : "" },
-      { k: "country", h: "Country", v: i => i.country, html: i => esc(i.country || "—") },
-      { k: "status", h: "Status", v: i => i.kind === "season" && i.state === "Dropped" ? "Dropped" : i.status,
-        html: i => esc(i.kind === "season" && i.state === "Dropped" ? `${i.status} · Dropped` : i.status) },
-    ],
-    search: i => [i.title, i.country, i.status, i.state],
-  },
-  movies: {
-    title: "Movies",
-    items: () => movies.filter(i => i.countYear === state.year),
-    panels: items => {
-      const dated = items.some(i => i.date);
-      return [
-        { dim: "status", title: "Watch status", note: "Unsure = not sure if seen before" },
-        ...(dated ? [{ dim: "month", title: "By month watched", note: undatedNote(items) }] : []),
-        { dim: "decade", title: "Release decade" },
-        { dim: "rating", title: "Ratings", note: "Highest first" },
-        { dim: "country", title: "Country of origin" },
-        ...(dated ? [{ dim: "weekday", title: "Day of the week" }] : []),
-      ];
-    },
-    cols: [
-      { k: "order", h: "#", num: true, v: i => i.order, html: i => i.order },
-      { k: "title", h: "Movie", v: i => i.title, html: titleCell },
-      { k: "year", h: "Released", num: true, v: i => i.year || 0, html: i => i.year || "" },
-      { k: "date", h: "Watched", v: i => i.date ? +i.date : 0, html: i => i.date ? fmtDate(i.date) : "—" },
-      { k: "rating", h: "Rating", num: true, v: i => Number.isFinite(i.rating) ? i.rating : -1, html: i => Number.isFinite(i.rating) ? i.rating : "" },
-      { k: "country", h: "Country", v: i => i.country, html: i => esc(i.country || "—") },
-      { k: "status", h: "Status", v: i => i.status, html: i => esc(i.status) },
-    ],
-    search: i => [i.title, i.country, i.status, i.year],
-  },
-  tv: {
-    title: "TV seasons",
-    items: () => seasons.filter(i => i.countYear === state.year),
-    panels: () => [
-      { dim: "outcome", title: "Finished vs dropped" },
-      { dim: "month", title: "By month finished" },
-      { dim: "rating", title: "Season ratings", note: "Highest first" },
-      { dim: "status", title: "Watch status", note: "Unsure = not sure if seen before" },
-      { dim: "country", title: "Country of origin" },
-    ],
-    cols: [
-      { k: "title", h: "Show", v: i => i.title, html: titleCell },
-      { k: "season", h: "Season", num: true, v: i => i.season, html: i => i.season },
-      { k: "start", h: "Started", v: i => i.start ? +i.start : 0, html: i => i.start ? fmtDate(i.start, i.start.getFullYear() !== state.year) : "—" },
-      { k: "date", h: "Finished", v: i => i.date ? +i.date : 0, html: i => i.date ? fmtDate(i.date) + (i.state === "Dropped" ? ` <span class="pill">Dropped</span>` : "") : "—" },
-      { k: "days", h: "Days", num: true, v: i => i.days || 0, html: i => i.days || "" },
-      { k: "rating", h: "Rating", num: true, v: i => Number.isFinite(i.rating) ? i.rating : -1, html: i => Number.isFinite(i.rating) ? i.rating : "" },
-      { k: "country", h: "Country", v: i => i.country, html: i => esc(i.country || "—") },
-      { k: "status", h: "Status", v: i => i.status, html: i => esc(i.status) },
-    ],
-    search: i => [i.title, i.country, i.status, i.state, "season " + i.season],
-  },
-};
-function undatedNote(items) {
-  const n = items.filter(i => i.kind === "movie" && !i.date).length;
-  return n ? `${plural(n, "movie")} logged before dates were tracked ${n === 1 ? "isn't" : "aren't"} shown here` : "";
-}
-function titleCell(i) {
-  const img = posterOk(i.poster)
-    ? `<img class="thumb" src="${esc(i.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'thumb'}))">`
-    : `<span class="thumb"></span>`;
-  const name = /^tt\d+$/.test(i.imdb) ? `<a href="https://www.imdb.com/title/${i.imdb}/" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title);
-  const extra = i.kind === "season" && state.view === "all" ? ` <small>· Season ${i.season}</small>` : "";
-  return `<div class="mv">${img}<span>${name}${extra}</span></div>`;
-}
-
-// ---------- Tooltip ----------
-const tip = $("#tooltip");
-function showTip(el, html) {
-  tip.innerHTML = html; tip.style.opacity = 1;
-  const r = el.getBoundingClientRect();
-  tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + 8)) + "px";
-  tip.style.top = Math.max(8, r.top - tip.offsetHeight - 6) + "px";
-}
-const hideTip = () => { tip.style.opacity = 0; };
-
-// ---------- Rendering ----------
-function render() {
-  const view = VIEWS[state.view], all = view.items(), items = all.filter(matches(state.view));
-  try { history.replaceState(null, "", `#view=${state.view}&year=${state.year}`); } catch {}
-  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === state.view)));
-  renderYears(); renderKPIs(); renderWatching();
-
-  const panels = $("#panels");
-  if (!all.length) {
-    panels.innerHTML = `<div class="empty">Nothing ${state.view === "tv" ? "finished" : "logged"} for ${state.year} yet.${slug ? " Click <b>+ Add</b> to log something." : ""}</div>`;
-  } else {
-    panels.innerHTML = "";
-    for (const p of view.panels(all)) {
-      const el = document.createElement("div"); el.className = "chart"; panels.appendChild(el);
-      renderPanel(el, p, all);
-    }
+// Reads bands.csv from the repo itself, so newly added artists show up right away.
+// Falls back to the copy served by GitHub Pages if the API can't be reached.
+async function loadBandsText() {
+  if (repo()) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${BANDS_FILE}?t=${Date.now()}`,
+                            { headers: apiHeaders(), cache: 'no-store' });
+      if (r.ok) { const d = await r.json(); bandsSha = d.sha; return b64decode(d.content); }
+    } catch {}
   }
-  renderList(view, all, items);
-}
-
-function renderYears() {
-  const years = new Set([new Date().getFullYear(), state.year]);
-  for (const i of [...movies, ...seasons]) if (i.countYear) years.add(i.countYear);
-  $("#year").innerHTML = [...years].sort((a, b) => b - a).map(y => `<option${y === state.year ? " selected" : ""}>${y}</option>`).join("");
-}
-
-function renderKPIs() {
-  const ym = movies.filter(i => i.countYear === state.year), ys = seasons.filter(i => i.countYear === state.year);
-  const rated = [...ym, ...ys].filter(i => Number.isFinite(i.rating));
-  const avg = rated.reduce((s, i) => s + i.rating, 0) / (rated.length || 1);
-  const done = ys.filter(i => i.state === "Finished").length, dropped = ys.length - done;
-  const k = [
-    ["Movies", fmt(ym.length)],
-    [`TV seasons finished${dropped ? ` <span style="opacity:.75">(+${dropped} dropped)</span>` : ""}`, fmt(done)],
-    ["Watching now", fmt(seasons.filter(i => i.state === "Watching").length)],
-    ["Average rating", rated.length ? avg.toFixed(1) : "–"],
-  ];
-  $("#kpis").innerHTML = k.map(([l, v]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
-}
-
-function renderWatching() {
-  const el = $("#watching"), list = seasons.filter(i => i.state === "Watching").sort((a, b) => (a.start || 0) - (b.start || 0));
-  el.hidden = !list.length || state.view === "movies";
-  if (el.hidden) return;
-  const today = parseISO(todayISO());
-  el.innerHTML = `<div class="w-head"><h2>Watching now</h2><span class="note">Finish or drop a season when you're done; it counts toward the year you finish it.</span></div>
-    <div class="wrows">${list.map(i => `<div class="wrow">
-      ${posterOk(i.poster) ? `<img class="thumb" src="${esc(i.poster)}" alt="" referrerpolicy="no-referrer">` : `<span class="thumb"></span>`}
-      <div class="meta"><div class="t">${/^tt\d+$/.test(i.imdb) ? `<a href="https://www.imdb.com/title/${i.imdb}/" target="_blank" rel="noopener">${esc(i.title)}</a>` : esc(i.title)}</div>
-        <div class="s">Season ${i.season} · started ${fmtDate(i.start, i.start && i.start.getFullYear() !== today.getFullYear())}${i.start ? ` · day ${daysBetween(i.start, today)}` : ""}</div></div>
-      ${slug ? `<div class="acts"><button class="btn ghost" type="button" data-finish="${esc(i.title)}" data-season="${i.season}">Finish</button>
-        <button class="btn ghost" type="button" data-drop="${esc(i.title)}" data-season="${i.season}">Drop</button></div>
-        <button class="edit-btn" type="button" data-row="${i.row}" aria-label="Edit ${esc(i.title)} season ${i.season}" title="Edit or delete">✎</button>` : ""}
-    </div>`).join("")}</div>`;
-  el.querySelectorAll("[data-finish]").forEach(b => b.onclick = () => openFinish(b.dataset.finish, +b.dataset.season, "Finished"));
-  el.querySelectorAll("[data-drop]").forEach(b => b.onclick = () => openFinish(b.dataset.drop, +b.dataset.season, "Dropped"));
-  el.querySelectorAll(".edit-btn").forEach(b => b.onclick = () => openEdit(seasons[+b.dataset.row]));
-}
-
-function toggleFilter(dim, value, label) {
-  const f = filters[state.view], cur = f.get(dim);
-  if (cur && cur.value === value) f.delete(dim); else f.set(dim, { value, label });
-  render();
-  if (f.size) $("#list-title").closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function renderPanel(el, { dim, title, note }, items) {
-  const entries = entriesFor(dim, items), total = items.length;
-  const max = Math.max(1, ...entries.map(e => e.count));
-  const sel = filters[state.view].get(dim), isSel = e => !!sel && sel.value === e.value;
-  const word = state.view === "movies" ? "movie" : state.view === "tv" ? "season" : "title";
-  const breakdown = e => {
-    if (state.view !== "all") return "";
-    const m = items.filter(i => i.kind === "movie" && DIMS[dim].get(i) === e.value).length;
-    return e.count && dim !== "type" ? `<br>${plural(m, "movie")}, ${plural(e.count - m, "season")}` : "";
-  };
-  const bars = entries.map((e, i) => {
-    const pct = total ? e.count / total * 100 : 0;
-    return `<div class="bar-row${sel ? (isSel(e) ? " sel" : " dim") : ""}">
-      <div class="bar-label">${esc(e.label)}</div>
-      <div class="bar-track" tabindex="0" role="button" aria-pressed="${isSel(e)}" data-i="${i}"
-           aria-label="${esc(`${e.label}: ${plural(e.count, word)}. ${isSel(e) ? "Selected, click to clear" : "Click to list them"}`)}"
-           data-tip="<strong>${esc(esc(e.label))}</strong><span>${plural(e.count, word)} · ${pct.toFixed(1)}%${breakdown(e)}<br>${isSel(e) ? "Click to clear" : "Click to list them"}</span>">
-        <div class="bar${e.count ? "" : " zero"}" style="width:${(e.count / max * 85).toFixed(2)}%"></div>
-        <span class="bar-val">${fmt(e.count)}</span>
-      </div></div>`;
-  }).join("");
-  el.innerHTML = `<div class="card-head"><div><h2>${esc(title)}</h2>${note ? `<p class="note">${esc(note)}</p>` : ""}</div></div>
-    <div class="bars" role="list">${bars}</div>`;
-  const pick = n => { hideTip(); const e = entries[+n.dataset.i]; toggleFilter(dim, e.value, e.label); };
-  el.querySelectorAll(".bar-track").forEach(t => {
-    t.addEventListener("click", () => pick(t));
-    t.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(t); } });
-  });
-  el.querySelectorAll(".bar-track").forEach(t => {
-    t.addEventListener("mouseenter", () => showTip(t, t.dataset.tip));
-    t.addEventListener("focus", () => showTip(t, t.dataset.tip));
-    t.addEventListener("mouseleave", hideTip); t.addEventListener("blur", hideTip);
-  });
-}
-
-function renderList(view, all, items) {
-  const ss = sortState[state.view], q = $("#search").value.trim().toLowerCase();
-  let rows = items.map((i, n) => ({ ...i, order: all.indexOf(i) + 1 }))
-    .filter(i => !q || view.search(i).join(" ").toLowerCase().includes(q));
-  const col = view.cols.find(c => c.k === ss.key);
-  if (col) rows.sort((a, b) => { const x = col.v(a), y = col.v(b); const r = typeof x === "number" ? x - y : String(x).localeCompare(String(y)); return ss.asc ? r : -r; });
-  else if (state.view !== "movies") rows.sort((a, b) => (b.date || 0) - (a.date || 0));   // newest first
-  const t = $("#list-table");
-  const editable = !!slug;
-  t.innerHTML = `<thead><tr>${view.cols.map(c => `<th data-k="${c.k}" class="${c.num ? "num" : ""}"${ss.key === c.k ? ` aria-sort="${ss.asc ? "ascending" : "descending"}"` : ""}>${c.h}</th>`).join("")}${editable ? `<th class="noclick"><span class="sr">Edit</span></th>` : ""}</tr></thead>
-    <tbody>${rows.map(i => `<tr>${view.cols.map(c => `<td class="${c.num ? "num" : ""}">${c.html(i)}</td>`).join("")}${editable
-        ? `<td class="act-cell"><button class="edit-btn" type="button" data-kind="${i.kind}" data-row="${i.row}" aria-label="Edit ${esc(i.title)}${i.kind === "season" ? " season " + i.season : ""}" title="Edit or delete">✎</button></td>` : ""}</tr>`).join("") ||
-      `<tr><td colspan="${view.cols.length + (editable ? 1 : 0)}" style="color:var(--text-secondary);padding:16px 8px">Nothing matches.</td></tr>`}</tbody>`;
-  t.querySelectorAll(".edit-btn").forEach(b => b.onclick = () => openEdit(b.dataset.kind === "movie" ? movies[+b.dataset.row] : seasons[+b.dataset.row]));
-  t.querySelectorAll("th[data-k]").forEach(th => th.onclick = () => {
-    if (ss.key === th.dataset.k) ss.asc = !ss.asc; else { ss.key = th.dataset.k; ss.asc = ["title", "country", "status", "kind", "order"].includes(ss.key); }
-    render();
-  });
-
-  const f = filters[state.view], chips = $("#chips");
-  chips.innerHTML = [...f].map(([d, x]) => `<button class="chip" type="button" data-d="${d}" aria-label="Remove ${esc(DIMS[d].name)} filter">${esc(DIMS[d].name)}: <b>${esc(x.label)}</b> <span aria-hidden="true">×</span></button>`).join("")
-    + (f.size > 1 ? `<button class="link" type="button" data-clear>Clear all</button>` : "");
-  chips.hidden = !f.size;
-  chips.querySelectorAll(".chip").forEach(c => c.onclick = () => { f.delete(c.dataset.d); render(); });
-  const ca = chips.querySelector("[data-clear]"); if (ca) ca.onclick = () => { f.clear(); render(); };
-
-  $("#list-title").textContent = `${f.size ? "Matching " + view.title.toLowerCase() : view.title} · ${state.year}`;
-  $("#list-note").textContent = (q || f.size) ? `${rows.length} of ${all.length} shown`
-    : `${state.view === "movies" ? "In the order you logged them" : "Newest first"} · click a column to sort · click any bar above to filter`;
-  $("#search").placeholder = `Search ${view.title.toLowerCase()}…`;
-}
-
-// ---------- Controls ----------
-document.querySelectorAll(".tab").forEach(t => t.onclick = () => { state.view = t.dataset.view; $("#search").value = ""; render(); });
-$("#year").onchange = e => { state.year = +e.target.value; Object.values(filters).forEach(f => f.clear()); render(); };
-$("#search").oninput = () => render();
-
-// ---------- Data ----------
-async function fetchText(path) {
-  const r = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
-  if (r.status === 404) return "";
-  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  const r = await fetch(BANDS_FILE + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('Couldn\'t load bands.csv.');
   return r.text();
 }
-async function loadData() {
-  const [mt, tt] = await Promise.all([fetchText("data/movies.csv"), fetchText("data/tv.csv")]);
-  lastText = mt + "\u0000" + tt;
-  movies = toMovies(mt); seasons = toSeasons(tt);
-  $("#updated").textContent = `${plural(movies.length, "movie")} · ${plural(seasons.length, "TV season")} logged · refreshed ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-  const uniq = a => [...new Set(a.filter(Boolean))].sort();
-  $("#country-list").innerHTML = uniq([...movies, ...seasons].map(i => i.country)).map(c => `<option value="${esc(c)}">`).join("");
-  $("#show-list").innerHTML = uniq(seasons.map(i => i.title)).map(c => `<option value="${esc(c)}">`).join("");
-  render();
-  return lastText;
+
+function csvCell(s) { return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+
+// Appends one row to bands.csv in the repo; retries if another device changed it first.
+async function addBand(band, album) {
+  if (!token()) { openSetup(); throw new Error('Connect this device to GitHub first.'); }
+  const key = album ? `${band} — ${album}` : band;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    bandsSha = null;
+    let text = await loadBandsText();
+    if (!bandsSha) throw new Error('Couldn\'t read bands.csv from GitHub. Check the repository in Settings.');
+    const existing = parseCSV(text);
+    if (existing.some(e => e.key.toLowerCase() === key.toLowerCase()))
+      throw new Error(`"${key}" is already on the list.`);
+    if (text && !text.endsWith('\n')) text += '\n';
+    text += csvCell(band) + (album ? ',' + csvCell(album) : ',') + '\n';
+    const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${BANDS_FILE}`, {
+      method: 'PUT', headers: apiHeaders(),
+      body: JSON.stringify({ message: `Add ${key}`, content: b64encode(text), sha: bandsSha })
+    });
+    if (r.status === 409 || r.status === 422) continue;
+    if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token. Check it in Settings.');
+    if (!r.ok) throw new Error(`Couldn't save to GitHub (${r.status}).`);
+    bandsSha = (await r.json()).content.sha;
+    allBands = parseCSV(text);
+    return key;
+  }
+  throw new Error('The list kept changing. Try again.');
 }
 
-// ---------- GitHub (saving) ----------
-function repoSlug() {
-  if (REPO_OVERRIDE) return REPO_OVERRIDE;
-  const h = location.hostname;
-  if (!h.endsWith(".github.io")) return null;
-  const seg = location.pathname.split("/").filter(Boolean)[0];
-  return `${h.split(".")[0]}/${seg && !seg.includes(".") ? seg : h}`;
+// ---------- band list ----------
+// Splits one CSV line into cells, handling "quoted, values".
+function splitCSVLine(line) {
+  const cells = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { cells.push(cur); cur = ''; }
+    else cur += c;
+  }
+  cells.push(cur);
+  return cells.map(s => s.trim());
 }
-const slug = repoSlug();
-const TOKEN_KEY = "watchlog-token";
-function getToken() {
-  try {
-    let t = localStorage.getItem(TOKEN_KEY);
-    if (!t) {   // carry over a token saved by the older MovieTracker page
-      const old = Object.keys(localStorage).find(k => k.startsWith("movie-log-token:"));
-      if (old) { t = localStorage.getItem(old); localStorage.setItem(TOKEN_KEY, t); }
-    }
-    return t || "";
-  } catch { return ""; }
-}
-const setToken = t => { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch {} };
 
-async function gh(path, opts = {}) {
-  const r = await fetch(`https://api.github.com/repos/${slug}${path}`, {
-    ...opts,
-    headers: { "Accept": "application/vnd.github+json", "Authorization": `Bearer ${getToken()}`, "X-GitHub-Api-Version": "2022-11-28",
-               ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+// Column A = band/artist, column B = album (optional). Each row is one pick.
+// Each entry gets a key like "Band — Album" (or just "Band") used to track picks.
+function parseCSV(text) {
+  const seen = new Set(), entries = [];
+  text.replace(/^﻿/, '').split(/\r?\n/).forEach((line, i) => {
+    const [band = '', album = ''] = splitCSVLine(line);
+    if (!band) return;
+    if (i === 0 && /^(bands?|artists?|names?|bands?\s*\/\s*artists?)$/i.test(band)) return;
+    const key = album ? `${band} — ${album}` : band;
+    if (seen.has(key)) return;
+    seen.add(key);
+    entries.push({ band, album, key });
   });
-  const data = r.status === 204 ? null : await r.json().catch(() => null);
-  if (!r.ok) { const e = new Error((data && data.message) || `GitHub error ${r.status}`); e.status = r.status; throw e; }
-  return data;
-}
-const formBody = fields => fields.map(([k, v]) => `### ${k}\n\n${(v ?? "") === "" ? "_No response_" : v}`).join("\n\n");
-const clean = v => String(v ?? "").replace(/[\r\n#]+/g, " ").replace(/\s+/g, " ").trim();
-
-async function submitIssue(title, label, fields, describe) {
-  const issue = await gh("/issues", { method: "POST", body: JSON.stringify({ title, body: formBody(fields), ...(label ? { labels: [label] } : {}) }) });
-  follow(issue.number, describe);
+  return entries;
 }
 
-// Activity feed: follow the automation's comment, then wait for the redeploy.
-function follow(num, what) {
-  const box = document.createElement("div"); box.className = "act";
-  const link = `https://github.com/${slug}/issues/${num}`;
-  box.innerHTML = `<div class="txt">Saving <b>${esc(what)}</b>… <span class="dim">about a minute</span></div><button class="x" type="button" aria-label="Dismiss">×</button>`;
-  box.querySelector(".x").onclick = () => box.remove();
-  $("#activity").prepend(box);
-  const set = (html, cls) => { box.className = "act" + (cls ? " " + cls : ""); box.querySelector(".txt").innerHTML = html; };
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  (async () => {
-    let done = "";
-    for (let i = 0; i < 40 && !done; i++) {
-      await sleep(5000);
-      try {
-        const c = await gh(`/issues/${num}/comments`), last = c.length ? c[c.length - 1].body : "";
-        if (last.startsWith("❌")) {
-          set(`<b>${esc(what)}</b> wasn't saved: ${esc(last.replace(/^❌\s*Couldn't save this:\s*/, "").split("\n")[0])} <a href="${link}" target="_blank" rel="noopener">Open on GitHub</a>`, "err");
-          return;
-        }
-        if (last.startsWith("✅")) done = last;
-      } catch {}
-    }
-    if (!done) { set(`Still working on <b>${esc(what)}</b>. <a href="${link}" target="_blank" rel="noopener">Check on GitHub</a>`); return; }
-    const first = done.split("\n")[0].replace(/^✅\s*/, "").replace(/\*\*/g, "");
-    const mt = done.match(/Matched on IMDb: \[(.*?)\]\((https:\/\/www\.imdb\.com\/title\/tt\d+\/)\)/);
-    const pm = done.match(/<img src="(https:\/\/[^"]+)"/);
-    if (pm) { const img = document.createElement("img"); img.src = pm[1]; img.alt = ""; img.referrerPolicy = "no-referrer"; box.prepend(img); }
-    const detail = `✅ ${esc(first)}` + (mt ? `<br>Matched: <a href="${esc(mt[2])}" target="_blank" rel="noopener">${esc(mt[1])}</a>` : "");
-    if (/Nothing changed\./.test(first)) { set(detail, "ok"); return; }
-    set(`${detail}<br><span class="dim">Updating the dashboard…</span>`, "ok");
-    const before = lastText;
-    for (let i = 0; i < 30; i++) {
-      await sleep(10000);
-      try { if ((await loadData()) !== before) { set(`${detail}<br><span class="dim">It's on the dashboard.</span>`, "ok"); return; } } catch {}
-    }
-    set(`${detail}<br><span class="dim">Saved. Refresh the page in a minute to see it.</span>`, "ok");
-  })();
+// ---------- UI ----------
+function remaining() { const p = new Set(picked); return allBands.filter(e => !p.has(e.key)); }
+
+function setStatus(msg, isErr) {
+  $('status').textContent = msg || '';
+  $('status').classList.toggle('err', !!isErr);
+}
+function setBusy(b) {
+  ['yesBtn', 'resetBtn', 'refreshBtn'].forEach(id => $(id).disabled = b);
 }
 
-// ---------- Dialogs ----------
-const dlg = $("#dlg"), tokenForm = $("#token-form"), addForm = $("#add-form"), finishForm = $("#finish-form");
-let pending = null;  // which form to show once a token exists
-function openDlg(which) {
-  pending = which;
-  [tokenForm, addForm, finishForm].forEach(f => f.hidden = true);
-  document.querySelectorAll(".msg").forEach(m => m.hidden = true);
-  const form = getToken() ? which : tokenForm;
-  form.hidden = false;
-  if (!dlg.open) dlg.showModal();
-  setTimeout(() => { const f = form.querySelector("input:not([type=radio]):not([hidden])"); f && f.focus(); }, 0);
-}
-dlg.querySelectorAll("[data-close]").forEach(b => b.onclick = () => dlg.close());
-dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
-dlg.querySelectorAll("[data-forget]").forEach(b => b.onclick = () => { setToken(""); openDlg(pending); });
-const err = (el, text) => { el.hidden = !text; el.innerHTML = text || ""; return false; };
-function handleGhError(e, el) {
-  if (e.status === 401) { setToken(""); return err(el, "Your token expired or was revoked. Close this and set up a new one."); }
-  return err(el, `Couldn't send it: ${esc(e.message)}`);
+function render() {
+  const left = remaining();
+  $('count').textContent = `${left.length} of ${allBands.length} remaining`;
+  $('pickedCount').textContent = picked.length;
+  $('pickedList').innerHTML = '';
+  picked.forEach(name => {
+    const li = document.createElement('li');
+    li.textContent = name;
+    const undo = document.createElement('button');
+    undo.className = 'ghost';
+    undo.textContent = 'Put back';
+    undo.onclick = () => run(() => updatePicks(l => l.filter(x => x !== name), `Put back ${name}`), `Put ${name} back on the list`);
+    li.appendChild(undo);
+    $('pickedList').appendChild(li);
+  });
+  if ($('wheel')) $('wheel').classList.toggle('off', left.length === 0);
+  if (left.length === 0 && allBands.length) showMessage('Every band has been picked! 🎉');
 }
 
-if (slug) { $("#add-btn").hidden = false; $("#repo-name").textContent = slug.split("/")[1]; }
-
-tokenForm.onsubmit = async e => {
-  e.preventDefault();
-  const t = $("#tok").value.trim(); if (!t) return;
-  setToken(t);
-  try { await gh("/issues?per_page=1"); $("#tok").value = ""; openDlg(pending); }
-  catch (ex) { setToken(""); err($("#tok-msg"), `That token didn't work: ${esc(ex.message)}. Check it's for <b>${esc(slug)}</b> with Issues: Read and write.`); }
-};
-
-// Add form
-const kindRadios = addForm.querySelectorAll("input[name=kind]");
-const addKind = () => addForm.querySelector("input[name=kind]:checked").value;
-function syncAdd() {
-  $("#movie-fields").hidden = addKind() !== "movie"; $("#tv-fields").hidden = addKind() !== "tv";
-  const p = $("#t-progress").value;
-  $("#t-done").hidden = p === "Watching";
-  $("#t-rating-hint").textContent = p === "Dropped" ? "optional" : "1–10";
+function showMessage(msg) {
+  current = null;
+  $('pick').textContent = msg;
+  $('pick').classList.add('empty');
+  $('choiceRow').classList.add('hidden');
+  $('spinHint').classList.add('hidden');
 }
-kindRadios.forEach(r => r.onchange = syncAdd);
-$("#t-progress").onchange = syncAdd;
-let seasonTouched = false;
-$("#t-season").oninput = () => { seasonTouched = true; };
-$("#t-show").oninput = () => {   // known show → suggest the next season
-  if (seasonTouched) return;
-  const s = $("#t-show").value.trim().toLowerCase();
-  const nums = seasons.filter(i => i.title.toLowerCase() === s).map(i => i.season);
-  $("#t-season").value = nums.length ? Math.max(...nums) + 1 : 1;
-};
-let editing = null;   // the item being edited, or null when adding
-function setMode(item) {
-  editing = item;
-  $("#add-title").textContent = !item ? "Add" : item.kind === "movie" ? "Edit movie" : "Edit TV season";
-  $("#kind-field").hidden = !!item;
-  $("#delete-btn").hidden = !item; $("#delete-confirm").hidden = true;
-  $("#forget-link").hidden = !!item;
-  $("#add-submit").textContent = item ? "Save changes" : "Save";
-  $("#m-imdb-hint").textContent = item ? "fix the release year or clear this to search again" : "optional";
-}
-$("#add-btn").onclick = () => {
-  addForm.reset(); seasonTouched = false; setMode(null);
-  const t = todayISO();
-  ["#m-date", "#t-start", "#t-finish"].forEach(s => { $(s).value = t; $(s).max = t; });
-  addForm.querySelector(`input[name=kind][value=${state.view === "tv" ? "tv" : "movie"}]`).checked = true;
-  syncAdd(); openDlg(addForm);
-};
-const badRating = (v, required) => v === "" ? required : (isNaN(+v) || +v < 0 || +v > 10);
 
-addForm.onsubmit = async e => {
-  e.preventDefault();
-  const msg = $("#add-msg"), btn = $("#add-submit"), today = todayISO();
-  let title, label, fields, what;
-  if (addKind() === "movie") {
-    const name = clean($("#m-name").value), rating = clean($("#m-rating").value), date = $("#m-date").value || (editing ? "" : today),
-          year = clean($("#m-year").value), imdb = clean($("#m-imdb").value);
-    if (!name) return err(msg, "Enter a movie name.");
-    if (badRating(rating, true)) return err(msg, "Rating should be a number from 0 to 10.");
-    if (date > today) return err(msg, "Date watched can't be in the future.");
-    if (year && !/^\d{4}$/.test(year)) return err(msg, "Release year should be 4 digits, or blank.");
-    if (imdb && !/tt\d{5,}/.test(imdb)) return err(msg, "That IMDb link should contain an ID like tt0111161.");
-    title = `${editing ? "Edit" : "Add"} movie: ${name}`; label = editing ? null : "add-movie"; what = name;
-    fields = [["Movie Name", name], ["Rating", rating], ["Date Watched", date], ["Year", year],
-              ["Country of Origin", clean($("#m-country").value)], ["Watch Status", $("#m-status").value], ["IMDb Link", imdb]];
-  } else {
-    const show = clean($("#t-show").value), season = clean($("#t-season").value), progress = $("#t-progress").value,
-          start = $("#t-start").value || today, finish = $("#t-finish").value || today, rating = clean($("#t-rating").value), imdb = clean($("#t-imdb").value);
-    if (!show) return err(msg, "Enter the show's name.");
-    if (!/^\d{1,3}$/.test(season) || +season < 1) return err(msg, "Season should be a number like 1 or 2.");
-    if (start > today) return err(msg, "Start date can't be in the future.");
-    if (progress === "Watching" && seasons.some(i => i !== editing && i.state === "Watching" && i.title.toLowerCase() === show.toLowerCase() && i.season === +season))
-      return err(msg, `You're already watching ${esc(show)} season ${season}. Use Finish under Watching now.`);
-    if (progress !== "Watching") {
-      if (finish > today) return err(msg, "Finish date can't be in the future.");
-      if (finish < start) return err(msg, "Finish date is before the start date.");
-      if (badRating(rating, progress === "Finished")) return err(msg, progress === "Finished" ? "Add a rating from 0 to 10." : "Rating should be a number from 0 to 10, or blank.");
-    }
-    if (imdb && !/tt\d{5,}/.test(imdb)) return err(msg, "That IMDb link should contain an ID like tt0111161.");
-    title = `${editing ? "Edit" : "Add"} TV: ${show} S${+season}`; label = editing ? null : "add-tv"; what = `${show} season ${+season}`;
-    fields = [["Show", show], ["Season", String(+season)], ["Progress", progress], ["Start Date", start],
-              ["Finish Date", progress === "Watching" ? "" : finish], ["Rating", progress === "Watching" ? "" : rating],
-              ["Watch Status", $("#t-status").value], ["Country of Origin", clean($("#t-country").value)], ["IMDb Link", imdb]];
+function randomize() {
+  const left = remaining();
+  if (!left.length) return render();
+  const pool = left.length > 1 && current ? left.filter(e => e.key !== current.key) : left;
+  current = pool[Math.floor(Math.random() * pool.length)];
+  $('pick').innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.textContent = current.band;
+  if (current.album) {
+    const al = document.createElement('div');
+    al.className = 'album';
+    al.textContent = current.album;
+    wrap.appendChild(al);
   }
-  if (editing) fields.push(["Row", String(editing.row)], ["Original", JSON.stringify(editing.orig)]);
-  btn.disabled = true; err(msg, "");
-  try { await submitIssue(title, label, fields, what); dlg.close(); }
-  catch (ex) { handleGhError(ex, msg); }
-  finally { btn.disabled = false; }
-};
+  $('pick').appendChild(wrap);
+  $('pick').classList.remove('empty');
+  $('choiceRow').classList.remove('hidden');
+  $('spinHint').classList.remove('hidden');
+  setStatus('');
+}
 
-// Edit / delete
-const isoOf = d => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : "";
-function openEdit(item) {
-  if (!item) return;
-  addForm.reset(); seasonTouched = true; setMode(item);
-  const t = todayISO();
-  ["#m-date", "#t-start", "#t-finish"].forEach(s => { $(s).max = t; });
-  addForm.querySelector(`input[name=kind][value=${item.kind === "movie" ? "movie" : "tv"}]`).checked = true;
-  const num = v => Number.isFinite(v) ? String(v) : "";
-  if (item.kind === "movie") {
-    $("#m-name").value = item.title; $("#m-rating").value = num(item.rating); $("#m-date").value = isoOf(item.date);
-    $("#m-year").value = item.year || ""; $("#m-status").value = item.status; $("#m-country").value = item.country;
-    $("#m-imdb").value = /^tt\d+$/.test(item.imdb) ? item.imdb : "";
-  } else {
-    $("#t-show").value = item.title; $("#t-season").value = item.season; $("#t-progress").value = item.state;
-    $("#t-start").value = isoOf(item.start) || t; $("#t-finish").value = isoOf(item.finish) || t;
-    $("#t-rating").value = num(item.rating); $("#t-status").value = item.status; $("#t-country").value = item.country;
-    $("#t-imdb").value = /^tt\d+$/.test(item.imdb) ? item.imdb : "";
+async function run(task, doneMsg) {
+  setBusy(true); setStatus('Saving…');
+  try { await task(); setStatus(doneMsg); return true; }
+  catch (e) { setStatus(e.message, true); return false; }
+  finally { setBusy(false); render(); }
+}
+
+async function acceptPick() {
+  if (!current) return;
+  const name = current.key;
+  const ok = await run(() => updatePicks(l => l.includes(name) ? l : [...l, name], `Picked ${name}`),
+                       '✓ Saved to the shared list');
+  if (ok) showMessage(`✓ ${name} — removed from the list`);
+}
+
+async function refresh(quiet) {
+  if (!quiet) setStatus('Refreshing…');
+  try {
+    const [csv] = await Promise.all([
+      loadBandsText(),
+      loadPicks()
+    ]);
+    allBands = parseCSV(csv);
+    setStatus(quiet ? '' : 'Up to date');
+  } catch (e) { setStatus(e.message, true); }
+  render();
+}
+
+function openSetup() {
+  $('repoInput').value = repo();
+  $('tokenInput').value = '';
+  $('tokenInput').placeholder = token() ? '(saved — leave blank to keep)' : 'github_pat_…';
+  $('setup').classList.remove('hidden');
+}
+
+// Spin the wheel, then reveal the pick when it stops.
+let spinning = false;
+function spinAndPick() {
+  if (spinning || !remaining().length) return;
+  const wheel = $('wheel');
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!wheel || reduced) return randomize();
+  spinning = true;
+  $('yesBtn').disabled = true;
+  $('pick').textContent = '…';
+  $('pick').classList.add('empty');
+  wheel.classList.remove('spinning');
+  void wheel.offsetWidth;            // restart the animation
+  wheel.classList.add('spinning');
+  setTimeout(() => {
+    wheel.classList.remove('spinning');
+    spinning = false;
+    $('yesBtn').disabled = false;
+    randomize();
+  }, 900);
+}
+if ($('wheel')) {
+  $('wheel').onclick = spinAndPick;
+  $('wheel').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); spinAndPick(); } };
+}
+$('yesBtn').onclick = acceptPick;
+$('refreshBtn').onclick = () => refresh(false);
+$('addBtn').onclick = () => {
+  const f = $('addForm');
+  f.classList.toggle('hidden');
+  if (!f.classList.contains('hidden')) {
+    if (!token()) setStatus('Connect this device in Settings before adding.', true);
+    $('artistInput').focus();
   }
-  syncAdd(); openDlg(addForm);
-}
-$("#delete-btn").onclick = () => {
-  const i = editing; if (!i) return;
-  $("#delete-text").innerHTML = `Delete <b>${esc(i.title)}${i.kind === "season" ? ` season ${i.season}` : ""}</b>? It's removed from the CSV. (GitHub keeps the file's history if you ever need it back.)`;
-  $("#delete-confirm").hidden = false; $("#delete-yes").focus();
 };
-$("#delete-no").onclick = () => { $("#delete-confirm").hidden = true; };
-$("#delete-yes").onclick = async () => {
-  const i = editing, msg = $("#add-msg"), btn = $("#delete-yes");
-  const what = i.kind === "movie" ? i.title : `${i.title} season ${i.season}`;
-  btn.disabled = true; err(msg, "");
-  try {
-    await submitIssue(`Delete ${i.kind === "movie" ? "movie" : "TV"}: ${what}`, null,
-      [["Row", String(i.row)], ["Original", JSON.stringify(i.orig)]], `deleting ${what}`);
-    dlg.close();
-  } catch (ex) { handleGhError(ex, msg); }
-  finally { btn.disabled = false; }
+$('cancelAdd').onclick = () => { $('addForm').classList.add('hidden'); $('artistInput').value = $('albumInput').value = ''; };
+$('saveAdd').onclick = async () => {
+  const band = $('artistInput').value.trim(), album = $('albumInput').value.trim();
+  if (!band) { setStatus('Enter an artist or band name.', true); $('artistInput').focus(); return; }
+  $('saveAdd').disabled = true;
+  let key;
+  const ok = await run(async () => { key = await addBand(band, album); }, '');
+  $('saveAdd').disabled = false;
+  if (ok) {
+    setStatus(`✓ Added ${key}`);
+    $('artistInput').value = $('albumInput').value = '';
+    $('addForm').classList.add('hidden');
+  }
 };
+['artistInput', 'albumInput'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('saveAdd').click(); }));
+$('settingsBtn').onclick = () => $('setup').classList.toggle('hidden') || openSetup();
+$('resetBtn').onclick = () => {
+  if (!picked.length) return;
+  run(() => updatePicks(() => [], 'Reset all picks'), 'All picks reset on every device')
+    .then(ok => ok && showMessage('Tap SPIN to start'));
+};
+$('saveSetup').onclick = () => {
+  setSetting('repo', $('repoInput').value.trim());
+  if ($('tokenInput').value.trim()) setSetting('token', $('tokenInput').value.trim());
+  $('setup').classList.add('hidden');
+  refresh(false);
+};
+$('forgetSetup').onclick = () => { setSetting('token', ''); openSetup(); setStatus('Token removed from this device'); };
 
-// Finish form
-let finishing = null;
-function syncFinish() {
-  const o = finishForm.querySelector("input[name=outcome]:checked").value;
-  $("#f-rating-hint").textContent = o === "Dropped" ? "optional" : "1–10";
-  const s = finishing && seasons.find(i => i.state === "Watching" && i.title === finishing.show && i.season === finishing.season);
-  const d = parseISO($("#f-date").value);
-  $("#f-note").textContent = s && s.start && d ? `Started ${fmtDate(s.start, true)} · ${plural(Math.max(1, daysBetween(s.start, d)), "day")}. Counts toward ${d.getFullYear()}.` : "";
-}
-finishForm.querySelectorAll("input[name=outcome]").forEach(r => r.onchange = syncFinish);
-$("#f-date").oninput = syncFinish;
-function openFinish(show, season, outcome) {
-  finishing = { show, season };
-  finishForm.reset();
-  $("#f-title").textContent = `${show} · Season ${season}`;
-  finishForm.querySelector(`input[name=outcome][value=${outcome}]`).checked = true;
-  const t = todayISO(); $("#f-date").value = t; $("#f-date").max = t;
-  const s = seasons.find(i => i.state === "Watching" && i.title === show && i.season === season);
-  if (s && s.start) $("#f-date").min = `${s.start.getFullYear()}-${pad(s.start.getMonth() + 1)}-${pad(s.start.getDate())}`;
-  syncFinish(); openDlg(finishForm);
-}
-finishForm.onsubmit = async e => {
-  e.preventDefault();
-  const msg = $("#finish-msg"), btn = finishForm.querySelector("button[type=submit]");
-  const outcome = finishForm.querySelector("input[name=outcome]:checked").value, date = $("#f-date").value || todayISO(), rating = clean($("#f-rating").value);
-  if (date > todayISO()) return err(msg, "The date can't be in the future.");
-  if ($("#f-date").min && date < $("#f-date").min) return err(msg, "That's before you started this season.");
-  if (badRating(rating, outcome === "Finished")) return err(msg, outcome === "Finished" ? "Add a rating from 0 to 10." : "Rating should be a number from 0 to 10, or blank.");
-  const { show, season } = finishing;
-  btn.disabled = true; err(msg, "");
-  try {
-    await submitIssue(`Finish TV: ${show} S${season}`, "finish-tv",
-      [["Show", show], ["Season", String(season)], ["Outcome", outcome], ["Finish Date", date], ["Rating", rating]],
-      `${show} season ${season}`);
-    dlg.close();
-  } catch (ex) { handleGhError(ex, msg); }
-  finally { btn.disabled = false; }
-};
+// Pick up changes made on other devices when you come back to this tab.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
 
-// ---------- Start ----------
-loadData().catch(e => {
-  $("#updated").textContent = "";
-  const box = $("#error"); box.hidden = false;
-  box.innerHTML = `<strong>Couldn't load the data</strong> (${esc(e.message)}).<br>
-    If you opened this file directly from your computer, browsers block that. View it on GitHub Pages,
-    or run <code>python3 -m http.server</code> in this folder and open <code>http://localhost:8000</code>.`;
-});
+refresh(true).then(() => { if (!token()) setStatus('View only — open Settings to connect this device.'); });
 </script>
 </body>
 </html>
