@@ -14,7 +14,9 @@
   .card { background:var(--card); border-radius:16px; padding:32px; width:100%; max-width:520px; text-align:center; }
   h1 { margin:0 0 4px; font-size:1.4rem; }
   .count { color:var(--muted); font-size:.9rem; margin-bottom:28px; }
-  .wheel { width:160px; height:160px; display:block; margin:0 auto 16px; cursor:pointer;
+  .hint { color:var(--muted); font-size:.85rem; margin-top:12px; }
+  .wheel.off { opacity:.4; cursor:default; }
+  .wheel { width:180px; height:180px; display:block; margin:0 auto 16px; cursor:pointer;
            border-radius:28px; filter:drop-shadow(0 8px 24px rgba(0,0,0,.45)); transition:transform .2s; }
   .wheel:hover { transform:scale(1.04); }
   .wheel.spinning { animation:spin .9s cubic-bezier(.2,.7,.3,1); }
@@ -48,19 +50,17 @@
 </head>
 <body>
 <div class="card">
-  <img src="spin.png" alt="Spin the wheel" class="wheel" id="wheel" onerror="this.style.display='none'">
+  <img src="spin.png" alt="Spin the wheel" title="Spin" role="button" tabindex="0" class="wheel" id="wheel" onerror="this.style.display='none';document.getElementById('fallbackSpin').classList.remove('hidden')">
+  <div class="row hidden" id="fallbackSpin" style="margin-bottom:16px"><button class="primary" onclick="spinAndPick()">SPIN</button></div>
   <h1>Band Picker</h1>
   <div class="count" id="count">Loading…</div>
 
-  <div class="pick empty" id="pick">Click Randomize to start</div>
+  <div class="pick empty" id="pick">Tap SPIN to start</div>
 
-  <div class="row" id="startRow">
-    <button class="primary" id="randomBtn" disabled>Randomize</button>
-  </div>
   <div class="row hidden" id="choiceRow">
     <button class="yes" id="yesBtn">Yes</button>
-    <button class="primary" id="againBtn">Randomize again</button>
   </div>
+  <div class="hint hidden" id="spinHint">Not feeling it? Tap SPIN again.</div>
 
   <div class="status" id="status"></div>
 
@@ -263,7 +263,7 @@ function setStatus(msg, isErr) {
   $('status').classList.toggle('err', !!isErr);
 }
 function setBusy(b) {
-  ['yesBtn', 'againBtn', 'randomBtn', 'resetBtn', 'refreshBtn'].forEach(id => $(id).disabled = b);
+  ['yesBtn', 'resetBtn', 'refreshBtn'].forEach(id => $(id).disabled = b);
 }
 
 function render() {
@@ -281,7 +281,7 @@ function render() {
     li.appendChild(undo);
     $('pickedList').appendChild(li);
   });
-  $('randomBtn').disabled = left.length === 0;
+  if ($('wheel')) $('wheel').classList.toggle('off', left.length === 0);
   if (left.length === 0 && allBands.length) showMessage('Every band has been picked! 🎉');
 }
 
@@ -290,7 +290,7 @@ function showMessage(msg) {
   $('pick').textContent = msg;
   $('pick').classList.add('empty');
   $('choiceRow').classList.add('hidden');
-  $('startRow').classList.remove('hidden');
+  $('spinHint').classList.add('hidden');
 }
 
 function randomize() {
@@ -309,8 +309,8 @@ function randomize() {
   }
   $('pick').appendChild(wrap);
   $('pick').classList.remove('empty');
-  $('startRow').classList.add('hidden');
   $('choiceRow').classList.remove('hidden');
+  $('spinHint').classList.remove('hidden');
   setStatus('');
 }
 
@@ -357,7 +357,7 @@ function spinAndPick() {
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!wheel || reduced) return randomize();
   spinning = true;
-  $('randomBtn').disabled = $('againBtn').disabled = $('yesBtn').disabled = true;
+  $('yesBtn').disabled = true;
   $('pick').textContent = '…';
   $('pick').classList.add('empty');
   wheel.classList.remove('spinning');
@@ -366,13 +366,14 @@ function spinAndPick() {
   setTimeout(() => {
     wheel.classList.remove('spinning');
     spinning = false;
-    $('randomBtn').disabled = $('againBtn').disabled = $('yesBtn').disabled = false;
+    $('yesBtn').disabled = false;
     randomize();
   }, 900);
 }
-$('randomBtn').onclick = spinAndPick;
-$('againBtn').onclick = spinAndPick;
-if ($('wheel')) $('wheel').onclick = spinAndPick;
+if ($('wheel')) {
+  $('wheel').onclick = spinAndPick;
+  $('wheel').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); spinAndPick(); } };
+}
 $('yesBtn').onclick = acceptPick;
 $('refreshBtn').onclick = () => refresh(false);
 $('addBtn').onclick = () => {
@@ -402,7 +403,7 @@ $('settingsBtn').onclick = () => $('setup').classList.toggle('hidden') || openSe
 $('resetBtn').onclick = () => {
   if (!picked.length) return;
   run(() => updatePicks(() => [], 'Reset all picks'), 'All picks reset on every device')
-    .then(ok => ok && showMessage('Click Randomize to start'));
+    .then(ok => ok && showMessage('Tap SPIN to start'));
 };
 $('saveSetup').onclick = () => {
   setSetting('repo', $('repoInput').value.trim());
