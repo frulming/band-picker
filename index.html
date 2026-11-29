@@ -61,9 +61,22 @@
   </details>
 
   <div class="footer">
+    <button class="ghost" id="addBtn">+ Add artist</button>
     <button class="ghost" id="refreshBtn">Refresh</button>
     <button class="ghost" id="resetBtn">Reset all picks</button>
     <button class="ghost" id="settingsBtn">Settings</button>
+  </div>
+
+  <div class="setup hidden" id="addForm">
+    <strong>Add an artist</strong>
+    <label for="artistInput">Artist / Band</label>
+    <input id="artistInput" placeholder="e.g. Tool" autocomplete="off">
+    <label for="albumInput">Album (optional)</label>
+    <input id="albumInput" placeholder="Leave blank for the artist in general" autocomplete="off">
+    <div class="row">
+      <button class="primary" id="saveAdd">Add to list</button>
+      <button class="ghost" id="cancelAdd">Cancel</button>
+    </div>
   </div>
 
   <div class="setup hidden" id="setup">
@@ -82,6 +95,8 @@
 
 <script>
 const PICKS_FILE = 'picked.json';
+const BANDS_FILE = 'bands.csv';
+let bandsSha = null;    // GitHub needs this to update bands.csv
 const $ = id => document.getElementById(id);
 
 let allBands = [];
@@ -149,6 +164,50 @@ async function updatePicks(change, message) {
   for (let attempt = 0; attempt < 3; attempt++) {
     await loadPicks();
     if (await savePicks(change([...picked]), message)) return;
+  }
+  throw new Error('The list kept changing. Try again.');
+}
+
+// Reads bands.csv from the repo itself, so newly added artists show up right away.
+// Falls back to the copy served by GitHub Pages if the API can't be reached.
+async function loadBandsText() {
+  if (repo()) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${BANDS_FILE}?t=${Date.now()}`,
+                            { headers: apiHeaders(), cache: 'no-store' });
+      if (r.ok) { const d = await r.json(); bandsSha = d.sha; return b64decode(d.content); }
+    } catch {}
+  }
+  const r = await fetch(BANDS_FILE + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('Couldn\'t load bands.csv.');
+  return r.text();
+}
+
+function csvCell(s) { return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+
+// Appends one row to bands.csv in the repo; retries if another device changed it first.
+async function addBand(band, album) {
+  if (!token()) { openSetup(); throw new Error('Connect this device to GitHub first.'); }
+  const key = album ? `${band} — ${album}` : band;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    bandsSha = null;
+    let text = await loadBandsText();
+    if (!bandsSha) throw new Error('Couldn\'t read bands.csv from GitHub. Check the repository in Settings.');
+    const existing = parseCSV(text);
+    if (existing.some(e => e.key.toLowerCase() === key.toLowerCase()))
+      throw new Error(`"${key}" is already on the list.`);
+    if (text && !text.endsWith('\n')) text += '\n';
+    text += csvCell(band) + (album ? ',' + csvCell(album) : ',') + '\n';
+    const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${BANDS_FILE}`, {
+      method: 'PUT', headers: apiHeaders(),
+      body: JSON.stringify({ message: `Add ${key}`, content: b64encode(text), sha: bandsSha })
+    });
+    if (r.status === 409 || r.status === 422) continue;
+    if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token. Check it in Settings.');
+    if (!r.ok) throw new Error(`Couldn't save to GitHub (${r.status}).`);
+    bandsSha = (await r.json()).content.sha;
+    allBands = parseCSV(text);
+    return key;
   }
   throw new Error('The list kept changing. Try again.');
 }
@@ -265,7 +324,7 @@ async function refresh(quiet) {
   if (!quiet) setStatus('Refreshing…');
   try {
     const [csv] = await Promise.all([
-      fetch('bands.csv?t=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('Couldn\'t load bands.csv.'); return r.text(); }),
+      loadBandsText(),
       loadPicks()
     ]);
     allBands = parseCSV(csv);
@@ -285,6 +344,29 @@ $('randomBtn').onclick = randomize;
 $('againBtn').onclick = randomize;
 $('yesBtn').onclick = acceptPick;
 $('refreshBtn').onclick = () => refresh(false);
+$('addBtn').onclick = () => {
+  const f = $('addForm');
+  f.classList.toggle('hidden');
+  if (!f.classList.contains('hidden')) {
+    if (!token()) setStatus('Connect this device in Settings before adding.', true);
+    $('artistInput').focus();
+  }
+};
+$('cancelAdd').onclick = () => { $('addForm').classList.add('hidden'); $('artistInput').value = $('albumInput').value = ''; };
+$('saveAdd').onclick = async () => {
+  const band = $('artistInput').value.trim(), album = $('albumInput').value.trim();
+  if (!band) { setStatus('Enter an artist or band name.', true); $('artistInput').focus(); return; }
+  $('saveAdd').disabled = true;
+  let key;
+  const ok = await run(async () => { key = await addBand(band, album); }, '');
+  $('saveAdd').disabled = false;
+  if (ok) {
+    setStatus(`✓ Added ${key}`);
+    $('artistInput').value = $('albumInput').value = '';
+    $('addForm').classList.add('hidden');
+  }
+};
+['artistInput', 'albumInput'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('saveAdd').click(); }));
 $('settingsBtn').onclick = () => $('setup').classList.toggle('hidden') || openSetup();
 $('resetBtn').onclick = () => {
   if (!picked.length) return;
