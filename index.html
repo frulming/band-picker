@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Band Picker</title>
+<link rel="icon" type="image/png" href="spin.png">
+<link rel="apple-touch-icon" href="spin.png">
 <style>
   :root { --bg:#111418; --card:#1b2027; --text:#e8eaed; --muted:#8b939e; --accent:#ff6b3d; --ok:#3ccf7a; --err:#ff5c5c; }
   * { box-sizing: border-box; }
@@ -12,6 +14,12 @@
   .card { background:var(--card); border-radius:16px; padding:32px; width:100%; max-width:520px; text-align:center; }
   h1 { margin:0 0 4px; font-size:1.4rem; }
   .count { color:var(--muted); font-size:.9rem; margin-bottom:28px; }
+  .wheel { width:160px; height:160px; display:block; margin:0 auto 16px; cursor:pointer;
+           border-radius:28px; filter:drop-shadow(0 8px 24px rgba(0,0,0,.45)); transition:transform .2s; }
+  .wheel:hover { transform:scale(1.04); }
+  .wheel.spinning { animation:spin .9s cubic-bezier(.2,.7,.3,1); }
+  @keyframes spin { from { transform:rotate(0); } to { transform:rotate(720deg); } }
+  @media (prefers-reduced-motion: reduce) { .wheel.spinning { animation:none; } }
   .pick { min-height:90px; display:flex; align-items:center; justify-content:center;
           font-size:2rem; font-weight:700; line-height:1.2; margin-bottom:24px; word-break:break-word; }
   .pick.empty { color:var(--muted); font-size:1rem; font-weight:400; }
@@ -40,6 +48,7 @@
 </head>
 <body>
 <div class="card">
+  <img src="spin.png" alt="Spin the wheel" class="wheel" id="wheel" onerror="this.style.display='none'">
   <h1>Band Picker</h1>
   <div class="count" id="count">Loading…</div>
 
@@ -340,8 +349,30 @@ function openSetup() {
   $('setup').classList.remove('hidden');
 }
 
-$('randomBtn').onclick = randomize;
-$('againBtn').onclick = randomize;
+// Spin the wheel, then reveal the pick when it stops.
+let spinning = false;
+function spinAndPick() {
+  if (spinning || !remaining().length) return;
+  const wheel = $('wheel');
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!wheel || reduced) return randomize();
+  spinning = true;
+  $('randomBtn').disabled = $('againBtn').disabled = $('yesBtn').disabled = true;
+  $('pick').textContent = '…';
+  $('pick').classList.add('empty');
+  wheel.classList.remove('spinning');
+  void wheel.offsetWidth;            // restart the animation
+  wheel.classList.add('spinning');
+  setTimeout(() => {
+    wheel.classList.remove('spinning');
+    spinning = false;
+    $('randomBtn').disabled = $('againBtn').disabled = $('yesBtn').disabled = false;
+    randomize();
+  }, 900);
+}
+$('randomBtn').onclick = spinAndPick;
+$('againBtn').onclick = spinAndPick;
+if ($('wheel')) $('wheel').onclick = spinAndPick;
 $('yesBtn').onclick = acceptPick;
 $('refreshBtn').onclick = () => refresh(false);
 $('addBtn').onclick = () => {
