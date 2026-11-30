@@ -18,7 +18,12 @@
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
          background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif;
          padding:max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
-  .card { background:var(--card); border-radius:16px; padding:28px 24px; width:100%; max-width:520px; text-align:center; }
+  #bg { position:fixed; inset:-40px; z-index:-1; background:center/cover no-repeat; opacity:0;
+        filter:blur(5px) brightness(.42) saturate(1.15); transition:opacity .9s ease; }
+  #bg.on { opacity:1; }
+  .art-link { display:inline-block; margin-top:10px; font-size:.8rem; color:var(--muted); text-decoration:none; }
+  .art-link:hover { color:var(--text); }
+  .card { background:rgba(27,32,39,.86); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:16px; padding:28px 24px; width:100%; max-width:520px; text-align:center; }
   h1 { margin:0 0 4px; font-size:1.4rem; }
   .count { color:var(--muted); font-size:.9rem; margin-bottom:12px; }
 
@@ -85,6 +90,7 @@
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true"></div>
 <div class="card">
   <div class="banner hidden" id="tokenBanner">
     <span id="tokenMsg"></span>
@@ -106,6 +112,7 @@
     <button class="yes" id="yesBtn">Yes</button>
   </div>
   <div class="hint hidden" id="spinHint">Not feeling it? Tap SPIN again.</div>
+  <a class="art-link hidden" id="artLink" target="_blank" rel="noopener">Open in Apple Music ↗</a>
 
   <div class="status" id="status"></div>
 
@@ -372,6 +379,72 @@ async function deleteEntry(key) {
 
 function remaining() { const p = new Set(picked); return allBands.filter(e => !p.has(e.key)); }
 
+// ---------- album art background ----------
+// Looks up cover art with Apple's free iTunes Search API (no account or key needed).
+const artCache = new Map();
+let artToken = 0;
+
+function jsonp(url) {
+  return new Promise((resolve, reject) => {
+    const cb = 'bpArt' + Math.random().toString(36).slice(2);
+    const s = document.createElement('script');
+    const done = () => { clearTimeout(timer); delete window[cb]; s.remove(); };
+    const timer = setTimeout(() => { done(); reject(new Error('timeout')); }, 8000);
+    window[cb] = data => { done(); resolve(data); };
+    s.onerror = () => { done(); reject(new Error('failed')); };
+    s.src = url + '&callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/&/g, 'and').replace(/^the\s+/, '').replace(/[^a-z0-9]+/g, '');
+function sameArtist(found, wanted) {
+  const n = norm(found), b = norm(wanted);
+  if (!n || !b) return false;
+  if (n === b) return true;
+  return b.length >= 5 && n.length >= 5 && (n.includes(b) || b.includes(n));
+}
+
+function findArt(entry) {
+  if (artCache.has(entry.key)) return artCache.get(entry.key);
+  const job = (async () => {
+    const term = encodeURIComponent(entry.album ? `${entry.band} ${entry.album}` : entry.band);
+    const d = await jsonp(`https://itunes.apple.com/search?term=${term}&media=music&entity=album&limit=25`);
+    const mine = (d.results || []).filter(r => r.artworkUrl100 && sameArtist(r.artistName, entry.band));
+    // Prefer full albums over singles when it's just the artist.
+    const albums = mine.filter(r => (r.trackCount || 0) >= 6);
+    const a = norm(entry.album);
+    const hit = (a && mine.find(r => norm(r.collectionName).includes(a) || a.includes(norm(r.collectionName))))
+             || albums[0] || mine[0];
+    if (!hit) return null;
+    return { img: hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1200x1200bb.'), url: hit.collectionViewUrl };
+  })().catch(() => null);
+  artCache.set(entry.key, job);
+  return job;
+}
+
+function preload(src) {
+  return new Promise(res => { const i = new Image(); i.onload = () => res(true); i.onerror = () => res(false); i.src = src; });
+}
+
+// Starts the lookup early (during the spin) so the cover is ready when the wheel stops.
+function prefetchArt(entry) { findArt(entry).then(a => a && preload(a.img)); }
+
+async function showArt(entry) {
+  const mine = ++artToken;
+  const art = await findArt(entry);
+  if (!art || mine !== artToken || !(await preload(art.img)) || mine !== artToken) return;
+  $('bg').style.backgroundImage = `url("${art.img}")`;
+  $('bg').classList.add('on');
+  if (art.url) { $('artLink').href = art.url; $('artLink').classList.remove('hidden'); }
+}
+
+function clearArt() {
+  artToken++;
+  $('bg').classList.remove('on');
+  $('artLink').classList.add('hidden');
+}
+
 // ---------- prize wheel ----------
 const TAU = Math.PI * 2;
 const canvas = $('wheelCanvas');
@@ -446,6 +519,8 @@ function spinAndPick() {
   spinning = true;
   $('hub').disabled = $('yesBtn').disabled = true;
   showMessage('…');
+  clearArt();
+  prefetchArt(win);
   setStatus('');
   const t0 = performance.now();
   const frame = t => {
@@ -457,6 +532,7 @@ function spinAndPick() {
     spinning = false;
     $('hub').disabled = $('yesBtn').disabled = false;
     showPick(win);
+    showArt(win);
     render();
   };
   requestAnimationFrame(frame);
@@ -701,7 +777,7 @@ $('bannerSettings').onclick = openSetup;
 $('resetBtn').onclick = () => {
   if (!picked.length) return;
   run(() => updatePicks(() => [], 'Reset all picks'), 'All picks reset on every device')
-    .then(ok => ok && showMessage('Tap SPIN to start'));
+    .then(ok => { if (ok) { showMessage('Tap SPIN to start'); clearArt(); } });
 };
 $('saveSetup').onclick = () => {
   const newToken = $('tokenInput').value.trim();
