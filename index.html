@@ -19,12 +19,18 @@
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
          background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif;
          padding:max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
-  #bg { position:fixed; inset:-40px; z-index:-1; background:center/cover no-repeat; opacity:0;
-        filter:blur(5px) brightness(.42) saturate(1.15); transition:opacity .9s ease; }
+  /* Album-art background. No CSS filter or negative z-index here: iPhone Safari can drop those on big fixed layers.
+     The dark gradient keeps text readable; the card's backdrop blur softens the art behind it. */
+  #bg { position:fixed; top:0; right:0; bottom:0; left:0; z-index:0; pointer-events:none;
+        background-color:var(--bg); background-position:center; background-size:cover; background-repeat:no-repeat;
+        opacity:0; transition:opacity .9s ease; -webkit-transform:translateZ(0); transform:translateZ(0); }
   #bg.on { opacity:1; }
+  /* While a cover is showing, let it come through the card too (that's most of the screen on a phone). */
+  body.has-art .card { background:rgba(18,21,26,.58); -webkit-backdrop-filter:blur(22px) saturate(1.2); backdrop-filter:blur(22px) saturate(1.2); }
   .art-link { display:inline-block; margin-top:10px; font-size:.8rem; color:var(--muted); text-decoration:none; }
   .art-link:hover { color:var(--text); }
-  .card { background:rgba(27,32,39,.86); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:16px; padding:28px 24px; width:100%; max-width:520px; text-align:center; }
+  .card { position:relative; z-index:1; transition:background-color .9s ease;
+         background:rgba(27,32,39,.86); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:16px; padding:28px 24px; width:100%; max-width:520px; text-align:center; }
   h1 { margin:0 0 4px; font-size:1.4rem; }
   .count { color:var(--muted); font-size:.9rem; margin-bottom:12px; }
 
@@ -449,8 +455,9 @@ async function showArt(entry) {
   const mine = ++artToken;
   const art = await findArt(entry);
   if (!art || mine !== artToken || !(await preload(art.img)) || mine !== artToken) return;
-  $('bg').style.backgroundImage = `url("${art.img}")`;
+  $('bg').style.backgroundImage = `linear-gradient(rgba(17,20,24,.45), rgba(17,20,24,.7)), url("${art.img}")`;
   $('bg').classList.add('on');
+  document.body.classList.add('has-art');
   $('cover').src = art.img;
   $('cover').alt = `Album cover: ${entry.key}`;
   if (art.url) { $('coverLink').href = art.url; } else { $('coverLink').removeAttribute('href'); }
@@ -462,6 +469,7 @@ async function showArt(entry) {
 function clearArt() {
   artToken++;
   $('bg').classList.remove('on');
+  document.body.classList.remove('has-art');
   $('artLink').classList.add('hidden');
   $('cover').classList.remove('shown');
   $('pickWrap').classList.remove('has-cover');
