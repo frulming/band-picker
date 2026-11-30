@@ -45,6 +45,15 @@
   .pick { min-height:70px; display:flex; align-items:center; justify-content:center;
           font-size:1.8rem; font-weight:700; line-height:1.2; margin-bottom:16px; word-break:break-word; }
   .pick.empty { color:var(--muted); font-size:1rem; font-weight:400; }
+  .pick-wrap { display:flex; align-items:center; justify-content:center; gap:18px; margin-bottom:16px; }
+  .pick-wrap .pick { margin-bottom:0; }
+  .cover-link { display:none; flex:none; border-radius:10px; line-height:0; }
+  .cover { width:120px; height:120px; object-fit:cover; border-radius:10px; opacity:0; transform:scale(.92);
+           box-shadow:0 8px 24px rgba(0,0,0,.55); transition:opacity .6s ease, transform .6s ease; }
+  .pick-wrap.has-cover .cover-link { display:block; }
+  .pick-wrap.has-cover .cover.shown { opacity:1; transform:none; }
+  .pick-wrap.has-cover .pick { justify-content:flex-start; text-align:left; font-size:1.5rem; }
+  @media (max-width:380px) { .cover { width:96px; height:96px; } .pick-wrap.has-cover .pick { font-size:1.25rem; } }
   .album { font-size:1.1rem; font-weight:400; font-style:italic; color:var(--muted); margin-top:6px; }
   .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
   button { border:0; border-radius:10px; padding:14px 22px; font-size:1rem; font-weight:600; cursor:pointer; color:#fff; font-family:inherit; }
@@ -107,7 +116,12 @@
     <button class="hub" id="hub" aria-label="Spin the wheel">SPIN</button>
   </div>
 
-  <div class="pick empty" id="pick">Tap SPIN to start</div>
+  <div class="pick-wrap" id="pickWrap">
+    <a class="cover-link" id="coverLink" target="_blank" rel="noopener" title="Open in Apple Music">
+      <img class="cover" id="cover" alt="">
+    </a>
+    <div class="pick empty" id="pick">Tap SPIN to start</div>
+  </div>
 
   <div class="row hidden" id="choiceRow">
     <button class="yes" id="yesBtn">Yes</button>
@@ -437,6 +451,11 @@ async function showArt(entry) {
   if (!art || mine !== artToken || !(await preload(art.img)) || mine !== artToken) return;
   $('bg').style.backgroundImage = `url("${art.img}")`;
   $('bg').classList.add('on');
+  $('cover').src = art.img;
+  $('cover').alt = `Album cover: ${entry.key}`;
+  if (art.url) { $('coverLink').href = art.url; } else { $('coverLink').removeAttribute('href'); }
+  $('pickWrap').classList.add('has-cover');
+  requestAnimationFrame(() => requestAnimationFrame(() => $('cover').classList.add('shown')));
   if (art.url) { $('artLink').href = art.url; $('artLink').classList.remove('hidden'); }
 }
 
@@ -444,6 +463,8 @@ function clearArt() {
   artToken++;
   $('bg').classList.remove('on');
   $('artLink').classList.add('hidden');
+  $('cover').classList.remove('shown');
+  $('pickWrap').classList.remove('has-cover');
 }
 
 // ---------- prize wheel ----------
