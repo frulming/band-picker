@@ -150,7 +150,7 @@
     <button class="ghost" id="settingsBtn">Settings</button>
     <button class="ghost hidden" id="installBtn">Install app</button>
   </div>
-  <div class="hint" style="font-size:.7rem;opacity:.6">Version 2026-11-30b</div>
+  <div class="hint" style="font-size:.7rem;opacity:.6">Version 2026-11-30c</div>
 
   <div class="panel hidden" id="addForm">
     <strong>Add an artist</strong>
@@ -411,7 +411,7 @@ function jsonp(url) {
     const cb = 'bpArt' + Math.random().toString(36).slice(2);
     const s = document.createElement('script');
     const done = () => { clearTimeout(timer); delete window[cb]; s.remove(); };
-    const timer = setTimeout(() => { done(); reject(new Error('timeout')); }, 8000);
+    const timer = setTimeout(() => { done(); reject(new Error('timeout')); }, 6000);
     window[cb] = data => { done(); resolve(data); };
     s.onerror = () => { done(); reject(new Error('failed')); };
     s.src = url + '&callback=' + cb;
@@ -451,23 +451,38 @@ async function itunesArt(entry) {
 }
 
 async function deezerArt(entry) {
-  const q = encodeURIComponent(entry.album ? `artist:"${entry.band}" album:"${entry.album}"` : `artist:"${entry.band}"`);
-  let d;
-  try { d = await jsonp(`https://api.deezer.com/search/album?q=${q}&limit=25&output=jsonp`); }
-  catch { artProblems.push('Deezer unreachable'); return null; }
-  const mine = (d.data || []).filter(r => r.cover_xl && sameArtist(r.artist && r.artist.name, entry.band));
-  const albums = mine.filter(r => (r.nb_tracks || 0) >= 6);
   const a = norm(entry.album);
-  const hit = (a && mine.find(r => norm(r.title).includes(a) || a.includes(norm(r.title)))) || albums[0] || mine[0];
-  if (!hit) { artProblems.push('no Deezer match'); return null; }
-  return { img: hit.cover_xl, url: hit.link, source: 'Deezer' };
+  const matchAlbum = (list, title) => a && list.find(r => norm(title(r)).includes(a) || a.includes(norm(title(r))));
+  const toArt = r => ({ img: r.cover_xl || r.cover_big, url: r.link, source: 'Deezer' });
+  try {
+    // 1) Search albums by name.
+    const q = encodeURIComponent(entry.album ? `${entry.band} ${entry.album}` : entry.band);
+    const d = await jsonp(`https://api.deezer.com/search/album?q=${q}&limit=50&output=jsonp`);
+    const mine = (d.data || []).filter(r => (r.cover_xl || r.cover_big) && sameArtist(r.artist && r.artist.name, entry.band));
+    const hit = matchAlbum(mine, r => r.title) || (!a && (mine.find(r => (r.nb_tracks || 0) >= 6) || mine[0]));
+    if (hit) return toArt(hit);
+
+    // 2) Find the artist, then pick from their own album list.
+    const ad = await jsonp(`https://api.deezer.com/search/artist?q=${encodeURIComponent(entry.band)}&limit=10&output=jsonp`);
+    const artist = (ad.data || []).find(r => sameArtist(r.name, entry.band));
+    if (!artist) { artProblems.push('artist not on Deezer'); return null; }
+    const al = await jsonp(`https://api.deezer.com/artist/${artist.id}/albums?limit=100&output=jsonp`);
+    const albums = (al.data || []).filter(r => r.cover_xl || r.cover_big);
+    if (!albums.length) { artProblems.push('no Deezer albums'); return null; }
+    const full = albums.filter(r => r.record_type === 'album');
+    const pick = matchAlbum(albums, r => r.title)
+              || (full.length ? full : albums).slice().sort((x, y) => (y.fans || 0) - (x.fans || 0))[0];
+    return toArt(pick);
+  } catch { artProblems.push('Deezer unreachable'); return null; }
 }
 
 function findArt(entry) {
   if (artCache.has(entry.key)) return artCache.get(entry.key);
   const job = (async () => {
     artProblems = [];
-    const art = (await itunesArt(entry).catch(() => null)) || (await deezerArt(entry).catch(() => null));
+    // Ask both at once so a slow or blocked source doesn't hold things up; prefer Apple's match.
+    const apple = itunesArt(entry).catch(() => null), deezer = deezerArt(entry).catch(() => null);
+    const art = (await apple) || (await deezer);
     if (!art && artProblems.some(p => p.includes('unreachable'))) artCache.delete(entry.key);  // retry next time
     return art;
   })();
