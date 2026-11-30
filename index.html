@@ -150,6 +150,7 @@
     <button class="ghost" id="settingsBtn">Settings</button>
     <button class="ghost hidden" id="installBtn">Install app</button>
   </div>
+  <div class="hint" style="font-size:.7rem;opacity:.6">Version 2026-11-30b</div>
 
   <div class="panel hidden" id="addForm">
     <strong>Add an artist</strong>
@@ -426,20 +427,50 @@ function sameArtist(found, wanted) {
   return b.length >= 5 && n.length >= 5 && (n.includes(b) || b.includes(n));
 }
 
+// Each source returns { img, url, source } or null; failures are noted for the status line.
+let artProblems = [];
+
+async function itunesArt(entry) {
+  const term = encodeURIComponent(entry.album ? `${entry.band} ${entry.album}` : entry.band);
+  const url = `https://itunes.apple.com/search?term=${term}&media=music&entity=album&limit=25&country=US`;
+  let d = null;
+  try {                                    // first try a normal request…
+    const r = await fetch(url, { cache: 'no-store' });
+    if (r.ok) d = await r.json();
+  } catch {}
+  if (!d) {                                // …then the script-tag method
+    try { d = await jsonp(url); } catch { artProblems.push('Apple unreachable'); return null; }
+  }
+  const mine = (d.results || []).filter(r => r.artworkUrl100 && sameArtist(r.artistName, entry.band));
+  const albums = mine.filter(r => (r.trackCount || 0) >= 6);   // prefer full albums over singles
+  const a = norm(entry.album);
+  const hit = (a && mine.find(r => norm(r.collectionName).includes(a) || a.includes(norm(r.collectionName))))
+           || albums[0] || mine[0];
+  if (!hit) { artProblems.push('no Apple match'); return null; }
+  return { img: hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1200x1200bb.'), url: hit.collectionViewUrl, source: 'Apple Music' };
+}
+
+async function deezerArt(entry) {
+  const q = encodeURIComponent(entry.album ? `artist:"${entry.band}" album:"${entry.album}"` : `artist:"${entry.band}"`);
+  let d;
+  try { d = await jsonp(`https://api.deezer.com/search/album?q=${q}&limit=25&output=jsonp`); }
+  catch { artProblems.push('Deezer unreachable'); return null; }
+  const mine = (d.data || []).filter(r => r.cover_xl && sameArtist(r.artist && r.artist.name, entry.band));
+  const albums = mine.filter(r => (r.nb_tracks || 0) >= 6);
+  const a = norm(entry.album);
+  const hit = (a && mine.find(r => norm(r.title).includes(a) || a.includes(norm(r.title)))) || albums[0] || mine[0];
+  if (!hit) { artProblems.push('no Deezer match'); return null; }
+  return { img: hit.cover_xl, url: hit.link, source: 'Deezer' };
+}
+
 function findArt(entry) {
   if (artCache.has(entry.key)) return artCache.get(entry.key);
   const job = (async () => {
-    const term = encodeURIComponent(entry.album ? `${entry.band} ${entry.album}` : entry.band);
-    const d = await jsonp(`https://itunes.apple.com/search?term=${term}&media=music&entity=album&limit=25`);
-    const mine = (d.results || []).filter(r => r.artworkUrl100 && sameArtist(r.artistName, entry.band));
-    // Prefer full albums over singles when it's just the artist.
-    const albums = mine.filter(r => (r.trackCount || 0) >= 6);
-    const a = norm(entry.album);
-    const hit = (a && mine.find(r => norm(r.collectionName).includes(a) || a.includes(norm(r.collectionName))))
-             || albums[0] || mine[0];
-    if (!hit) return null;
-    return { img: hit.artworkUrl100.replace(/\/\d+x\d+bb\./, '/1200x1200bb.'), url: hit.collectionViewUrl };
-  })().catch(() => null);
+    artProblems = [];
+    const art = (await itunesArt(entry).catch(() => null)) || (await deezerArt(entry).catch(() => null));
+    if (!art && artProblems.some(p => p.includes('unreachable'))) artCache.delete(entry.key);  // retry next time
+    return art;
+  })();
   artCache.set(entry.key, job);
   return job;
 }
@@ -454,7 +485,13 @@ function prefetchArt(entry) { findArt(entry).then(a => a && preload(a.img)); }
 async function showArt(entry) {
   const mine = ++artToken;
   const art = await findArt(entry);
-  if (!art || mine !== artToken || !(await preload(art.img)) || mine !== artToken) return;
+  if (mine !== artToken) return;
+  if (!art) {
+    if (!$('status').classList.contains('err')) setStatus(`No cover found (${artProblems.join(', ') || 'no match'}).`);
+    return;
+  }
+  if (!(await preload(art.img))) { if (!$('status').classList.contains('err')) setStatus('Found a cover but it wouldn\'t load.'); return; }
+  if (mine !== artToken) return;
   $('bg').style.backgroundImage = `linear-gradient(rgba(17,20,24,.45), rgba(17,20,24,.7)), url("${art.img}")`;
   $('bg').classList.add('on');
   document.body.classList.add('has-art');
@@ -463,7 +500,8 @@ async function showArt(entry) {
   if (art.url) { $('coverLink').href = art.url; } else { $('coverLink').removeAttribute('href'); }
   $('pickWrap').classList.add('has-cover');
   requestAnimationFrame(() => requestAnimationFrame(() => $('cover').classList.add('shown')));
-  if (art.url) { $('artLink').href = art.url; $('artLink').classList.remove('hidden'); }
+  $('coverLink').title = `Open in ${art.source}`;
+  if (art.url) { $('artLink').href = art.url; $('artLink').textContent = `Open in ${art.source} ↗`; $('artLink').classList.remove('hidden'); }
 }
 
 function clearArt() {
