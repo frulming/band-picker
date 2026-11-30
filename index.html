@@ -2,58 +2,103 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Band Picker</title>
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="spin.png">
 <link rel="apple-touch-icon" href="spin.png">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Band Picker">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
-  :root { --bg:#111418; --card:#1b2027; --text:#e8eaed; --muted:#8b939e; --accent:#ff6b3d; --ok:#3ccf7a; --err:#ff5c5c; }
+  :root { --bg:#111418; --card:#1b2027; --text:#e8eaed; --muted:#8b939e; --accent:#ff6b3d; --ok:#3ccf7a; --err:#ff5c5c; --line:#333a44; }
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; padding:20px; }
-  .card { background:var(--card); border-radius:16px; padding:32px; width:100%; max-width:520px; text-align:center; }
+         background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif;
+         padding:max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
+  .card { background:var(--card); border-radius:16px; padding:28px 24px; width:100%; max-width:520px; text-align:center; }
   h1 { margin:0 0 4px; font-size:1.4rem; }
-  .count { color:var(--muted); font-size:.9rem; margin-bottom:28px; }
-  .hint { color:var(--muted); font-size:.85rem; margin-top:12px; }
-  .wheel.off { opacity:.4; cursor:default; }
-  .wheel { width:180px; height:180px; display:block; margin:0 auto 16px; cursor:pointer;
-           border-radius:28px; filter:drop-shadow(0 8px 24px rgba(0,0,0,.45)); transition:transform .2s; }
-  .wheel:hover { transform:scale(1.04); }
-  .wheel.spinning { animation:spin .9s cubic-bezier(.2,.7,.3,1); }
-  @keyframes spin { from { transform:rotate(0); } to { transform:rotate(720deg); } }
-  @media (prefers-reduced-motion: reduce) { .wheel.spinning { animation:none; } }
-  .pick { min-height:90px; display:flex; align-items:center; justify-content:center;
-          font-size:2rem; font-weight:700; line-height:1.2; margin-bottom:24px; word-break:break-word; }
+  .count { color:var(--muted); font-size:.9rem; margin-bottom:12px; }
+
+  /* prize wheel */
+  .wheel-wrap { position:relative; width:min(340px, 100%); aspect-ratio:1; margin:14px auto 18px; }
+  #wheelCanvas { width:100%; height:100%; display:block; border-radius:50%; cursor:pointer;
+                 box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .pointer { position:absolute; left:50%; top:-8px; transform:translateX(-50%); width:0; height:0; z-index:2;
+             border-left:14px solid transparent; border-right:14px solid transparent; border-top:28px solid #fff;
+             filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)); pointer-events:none; }
+  .hub { position:absolute; left:50%; top:50%; width:27%; height:27%; transform:translate(-50%,-50%);
+         border-radius:50%; background:#2e3192; border:4px solid #c9ccd6; color:#f2687a; padding:0;
+         font:800 clamp(1rem, 5.5vw, 1.65rem)/1 Impact, 'Arial Narrow Bold', 'Helvetica Neue', system-ui, sans-serif;
+         letter-spacing:.03em; box-shadow:0 4px 14px rgba(0,0,0,.45); transition:transform .15s; }
+  .hub:hover:not(:disabled) { transform:translate(-50%,-50%) scale(1.05); }
+  .hub:disabled { opacity:.55; cursor:default; }
+
+  .pick { min-height:70px; display:flex; align-items:center; justify-content:center;
+          font-size:1.8rem; font-weight:700; line-height:1.2; margin-bottom:16px; word-break:break-word; }
   .pick.empty { color:var(--muted); font-size:1rem; font-weight:400; }
-  .album { font-size:1.15rem; font-weight:400; font-style:italic; color:var(--muted); margin-top:8px; }
+  .album { font-size:1.1rem; font-weight:400; font-style:italic; color:var(--muted); margin-top:6px; }
   .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
-  button { border:0; border-radius:10px; padding:14px 22px; font-size:1rem; font-weight:600; cursor:pointer; color:#fff; }
+  button { border:0; border-radius:10px; padding:14px 22px; font-size:1rem; font-weight:600; cursor:pointer; color:#fff; font-family:inherit; }
   button:disabled { opacity:.4; cursor:default; }
   .primary { background:var(--accent); }
-  .yes { background:var(--ok); color:#06210f; }
-  .ghost { background:transparent; color:var(--muted); border:1px solid #333a44; padding:8px 14px; font-size:.85rem; font-weight:500; }
+  .yes { background:var(--ok); color:#06210f; min-width:140px; }
+  .ghost { background:transparent; color:var(--muted); border:1px solid var(--line); padding:8px 14px; font-size:.85rem; font-weight:500; }
+  .danger { color:var(--err); border-color:#5a2a2a; }
   .hidden { display:none !important; }
+  .hint { color:var(--muted); font-size:.85rem; margin-top:12px; }
   .status { min-height:1.2em; margin-top:14px; font-size:.85rem; color:var(--muted); }
   .status.err { color:var(--err); }
-  details { margin-top:24px; text-align:left; color:var(--muted); font-size:.9rem; }
+
+  .banner { display:flex; gap:10px; align-items:center; justify-content:space-between; text-align:left;
+            background:#3a2e12; color:#ffd479; border-radius:10px; padding:10px 12px; font-size:.85rem; margin-bottom:16px; }
+  .banner.expired { background:#3a1616; color:#ff8a8a; }
+  .banner button { flex:none; padding:6px 10px; font-size:.8rem; color:inherit; border-color:currentColor; }
+
+  details { margin-top:22px; text-align:left; color:var(--muted); font-size:.9rem; }
   summary { cursor:pointer; }
   ul { padding-left:20px; max-height:200px; overflow:auto; }
   li { margin:4px 0; }
   li button { margin-left:8px; padding:2px 8px; font-size:.75rem; }
   .footer { margin-top:20px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
-  .setup { text-align:left; background:#151a20; border-radius:12px; padding:16px; margin-top:20px; font-size:.9rem; }
-  .setup label { display:block; margin:10px 0 4px; color:var(--muted); }
-  .setup input { width:100%; padding:10px; border-radius:8px; border:1px solid #333a44; background:#0d1014; color:var(--text); font-size:.95rem; }
-  .setup .row { justify-content:flex-start; margin-top:14px; }
-  .setup button { padding:10px 16px; font-size:.9rem; }
+
+  .panel { text-align:left; background:#151a20; border-radius:12px; padding:16px; margin-top:20px; font-size:.9rem; }
+  .panel label { display:block; margin:10px 0 4px; color:var(--muted); }
+  .panel input { width:100%; padding:10px; border-radius:8px; border:1px solid var(--line); background:#0d1014; color:var(--text); font-size:.95rem; font-family:inherit; }
+  .panel .row { justify-content:flex-start; margin-top:14px; }
+  .panel .row button { padding:10px 16px; font-size:.9rem; }
+  .panel-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .panel-head button { padding:4px 10px; }
+  .sub { color:var(--muted); margin-top:6px; }
+
+  /* browse list */
+  .entries { list-style:none; padding:0; margin:12px 0 0; max-height:360px; overflow:auto; }
+  .entry { display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #232a33; margin:0; }
+  .entry .name { flex:1; min-width:0; color:var(--text); }
+  .entry .name em { display:block; color:var(--muted); font-size:.85rem; }
+  .entry button { margin:0; padding:5px 10px; font-size:.78rem; flex:none; }
+  .chip { flex:none; font-size:.7rem; padding:2px 8px; border-radius:99px; background:#1f3a2a; color:var(--ok); }
+  .entry.editing { flex-wrap:wrap; }
+  .entry.editing input { flex:1 1 140px; padding:8px; }
 </style>
 </head>
 <body>
 <div class="card">
-  <img src="spin.png" alt="Spin the wheel" title="Spin" role="button" tabindex="0" class="wheel" id="wheel" onerror="this.style.display='none';document.getElementById('fallbackSpin').classList.remove('hidden')">
-  <div class="row hidden" id="fallbackSpin" style="margin-bottom:16px"><button class="primary" onclick="spinAndPick()">SPIN</button></div>
+  <div class="banner hidden" id="tokenBanner">
+    <span id="tokenMsg"></span>
+    <button class="ghost" id="bannerSettings">Settings</button>
+  </div>
+
   <h1>Band Picker</h1>
   <div class="count" id="count">Loading…</div>
+
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <canvas id="wheelCanvas" aria-hidden="true"></canvas>
+    <button class="hub" id="hub" aria-label="Spin the wheel">SPIN</button>
+  </div>
 
   <div class="pick empty" id="pick">Tap SPIN to start</div>
 
@@ -71,12 +116,14 @@
 
   <div class="footer">
     <button class="ghost" id="addBtn">+ Add artist</button>
+    <button class="ghost" id="browseBtn">Browse list</button>
     <button class="ghost" id="refreshBtn">Refresh</button>
     <button class="ghost" id="resetBtn">Reset all picks</button>
     <button class="ghost" id="settingsBtn">Settings</button>
+    <button class="ghost hidden" id="installBtn">Install app</button>
   </div>
 
-  <div class="setup hidden" id="addForm">
+  <div class="panel hidden" id="addForm">
     <strong>Add an artist</strong>
     <label for="artistInput">Artist / Band</label>
     <input id="artistInput" placeholder="e.g. Tool" autocomplete="off">
@@ -88,13 +135,24 @@
     </div>
   </div>
 
-  <div class="setup hidden" id="setup">
+  <div class="panel hidden" id="browse">
+    <div class="panel-head">
+      <strong>Full list <span class="sub" id="browseCount" style="font-weight:400"></span></strong>
+      <button class="ghost" id="closeBrowse">Close</button>
+    </div>
+    <input id="searchInput" placeholder="Search artists or albums…" autocomplete="off" style="margin-top:12px">
+    <ul class="entries" id="entries"></ul>
+  </div>
+
+  <div class="panel hidden" id="setup">
     <strong>Connect this device to GitHub</strong>
-    <div style="color:var(--muted);margin-top:6px">Needed once per device so picks are saved to the shared list.</div>
+    <div class="sub">Needed once per device so picks and edits are saved to the shared list.</div>
     <label for="repoInput">Repository (owner/name)</label>
     <input id="repoInput" placeholder="your-username/band-picker" autocomplete="off">
     <label for="tokenInput">GitHub token</label>
     <input id="tokenInput" type="password" placeholder="github_pat_…" autocomplete="off">
+    <label for="tokenExpInput">Token expires on (for the reminder)</label>
+    <input id="tokenExpInput" type="date">
     <div class="row">
       <button class="primary" id="saveSetup">Save</button>
       <button class="ghost" id="forgetSetup">Forget token on this device</button>
@@ -105,13 +163,15 @@
 <script>
 const PICKS_FILE = 'picked.json';
 const BANDS_FILE = 'bands.csv';
-let bandsSha = null;    // GitHub needs this to update bands.csv
+const REMIND_DAYS = 14;
 const $ = id => document.getElementById(id);
 
-let allBands = [];
-let picked = [];        // shared list, from picked.json in the repo
-let pickedSha = null;   // GitHub needs this to update the file
-let current = null;
+let allBands = [];      // [{band, album, key}] from bands.csv
+let bandsSha = null;    // GitHub needs this to update bands.csv
+let picked = [];        // shared list of picked keys, from picked.json
+let pickedSha = null;   // GitHub needs this to update picked.json
+let current = null;     // the entry currently shown after a spin
+let busy = false;
 
 // ---------- settings (stored only in this browser) ----------
 function getSetting(k) { try { return localStorage.getItem('bandPicker.' + k) || ''; } catch { return ''; } }
@@ -141,12 +201,31 @@ function apiHeaders() {
   if (token()) h['Authorization'] = 'Bearer ' + token();
   return h;
 }
+const REFUSED = 'GitHub refused the token. It may have expired. Check it in Settings.';
+
+async function gh(path, opts = {}) {
+  const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${path}`,
+                        { cache: 'no-store', ...opts, headers: apiHeaders() });
+  if (token()) noteExpiry(r);
+  return r;
+}
+
+// GitHub may report when the token expires; if it does, remember it for the reminder.
+function noteExpiry(r) {
+  const h = r.headers && r.headers.get('github-authentication-token-expiration');
+  if (!h) return;
+  let d = new Date(h.replace(' UTC', 'Z').replace(/^(\d{4}-\d\d-\d\d) /, '$1T'));
+  if (isNaN(d)) d = new Date(h);
+  if (isNaN(d)) return;
+  setSetting('tokenExpires', d.toISOString().slice(0, 10));
+  checkToken();
+}
 
 async function loadPicks() {
   if (!repo()) throw new Error('Set your repository in Settings.');
-  const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${PICKS_FILE}?t=${Date.now()}`,
-                        { headers: apiHeaders(), cache: 'no-store' });
-  if (r.status === 404) { picked = []; pickedSha = null; return; }   // file not created yet
+  const r = await gh(`${PICKS_FILE}?t=${Date.now()}`);
+  if (r.status === 404) { picked = []; pickedSha = null; return; }   // not created yet
+  if (r.status === 401) throw new Error(REFUSED);
   if (!r.ok) throw new Error(`Couldn't read picks from GitHub (${r.status}).`);
   const data = await r.json();
   pickedSha = data.sha;
@@ -157,19 +236,22 @@ async function loadPicks() {
 async function savePicks(newList, message) {
   const body = { message, content: b64encode(JSON.stringify(newList, null, 2) + '\n') };
   if (pickedSha) body.sha = pickedSha;
-  const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${PICKS_FILE}`,
-                        { method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body) });
-  if (r.status === 409 || r.status === 422) return false;   // someone else changed it first
-  if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token. Check it in Settings.');
+  const r = await gh(PICKS_FILE, { method: 'PUT', body: JSON.stringify(body) });
+  if (r.status === 409 || r.status === 422) return false;   // another device saved first
+  if (r.status === 401 || r.status === 403) throw new Error(REFUSED);
   if (!r.ok) throw new Error(`Couldn't save to GitHub (${r.status}).`);
   pickedSha = (await r.json()).content.sha;
   picked = newList;
   return true;
 }
 
-// Re-read the latest list, apply a change, save; retry if another device saved in between.
-async function updatePicks(change, message) {
+function needToken() {
   if (!token()) { openSetup(); throw new Error('Connect this device to GitHub first.'); }
+}
+
+// Re-read the latest picks, apply a change, save; retry if another device saved in between.
+async function updatePicks(change, message) {
+  needToken();
   for (let attempt = 0; attempt < 3; attempt++) {
     await loadPicks();
     if (await savePicks(change([...picked]), message)) return;
@@ -177,13 +259,12 @@ async function updatePicks(change, message) {
   throw new Error('The list kept changing. Try again.');
 }
 
-// Reads bands.csv from the repo itself, so newly added artists show up right away.
+// Reads bands.csv from the repo itself, so changes show up right away.
 // Falls back to the copy served by GitHub Pages if the API can't be reached.
 async function loadBandsText() {
   if (repo()) {
     try {
-      const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${BANDS_FILE}?t=${Date.now()}`,
-                            { headers: apiHeaders(), cache: 'no-store' });
+      const r = await gh(`${BANDS_FILE}?t=${Date.now()}`);
       if (r.ok) { const d = await r.json(); bandsSha = d.sha; return b64decode(d.content); }
     } catch {}
   }
@@ -192,36 +273,34 @@ async function loadBandsText() {
   return r.text();
 }
 
-function csvCell(s) { return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function csvCell(s) { return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function toCSV(list) { return 'Artist,Album\n' + list.map(e => csvCell(e.band) + ',' + csvCell(e.album || '')).join('\n') + '\n'; }
 
-// Appends one row to bands.csv in the repo; retries if another device changed it first.
-async function addBand(band, album) {
-  if (!token()) { openSetup(); throw new Error('Connect this device to GitHub first.'); }
-  const key = album ? `${band} — ${album}` : band;
+// Re-read the latest bands.csv, apply a change to its entries, save; retry on conflicts.
+async function updateBands(change, message) {
+  needToken();
   for (let attempt = 0; attempt < 3; attempt++) {
     bandsSha = null;
-    let text = await loadBandsText();
+    const text = await loadBandsText();
     if (!bandsSha) throw new Error('Couldn\'t read bands.csv from GitHub. Check the repository in Settings.');
-    const existing = parseCSV(text);
-    if (existing.some(e => e.key.toLowerCase() === key.toLowerCase()))
-      throw new Error(`"${key}" is already on the list.`);
-    if (text && !text.endsWith('\n')) text += '\n';
-    text += csvCell(band) + (album ? ',' + csvCell(album) : ',') + '\n';
-    const r = await fetch(`https://api.github.com/repos/${repo()}/contents/${BANDS_FILE}`, {
-      method: 'PUT', headers: apiHeaders(),
-      body: JSON.stringify({ message: `Add ${key}`, content: b64encode(text), sha: bandsSha })
-    });
+    const out = toCSV(change(parseCSV(text)));
+    const r = await gh(BANDS_FILE, { method: 'PUT',
+      body: JSON.stringify({ message, content: b64encode(out), sha: bandsSha }) });
     if (r.status === 409 || r.status === 422) continue;
-    if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token. Check it in Settings.');
+    if (r.status === 401 || r.status === 403) throw new Error(REFUSED);
     if (!r.ok) throw new Error(`Couldn't save to GitHub (${r.status}).`);
     bandsSha = (await r.json()).content.sha;
-    allBands = parseCSV(text);
-    return key;
+    allBands = parseCSV(out);
+    return;
   }
   throw new Error('The list kept changing. Try again.');
 }
 
-// ---------- band list ----------
+// ---------- entries ----------
+function keyOf(band, album) { return album ? `${band} — ${album}` : band; }
+function mk(band, album) { return { band, album: album || '', key: keyOf(band, album) }; }
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
 // Splits one CSV line into cells, handling "quoted, values".
 function splitCSVLine(line) {
   const cells = []; let cur = '', q = false;
@@ -240,30 +319,158 @@ function splitCSVLine(line) {
 }
 
 // Column A = band/artist, column B = album (optional). Each row is one pick.
-// Each entry gets a key like "Band — Album" (or just "Band") used to track picks.
 function parseCSV(text) {
   const seen = new Set(), entries = [];
   text.replace(/^﻿/, '').split(/\r?\n/).forEach((line, i) => {
     const [band = '', album = ''] = splitCSVLine(line);
     if (!band) return;
     if (i === 0 && /^(bands?|artists?|names?|bands?\s*\/\s*artists?)$/i.test(band)) return;
-    const key = album ? `${band} — ${album}` : band;
-    if (seen.has(key)) return;
-    seen.add(key);
-    entries.push({ band, album, key });
+    const e = mk(band, album);
+    if (seen.has(e.key)) return;
+    seen.add(e.key);
+    entries.push(e);
   });
   return entries;
 }
 
-// ---------- UI ----------
+async function addBand(band, album) {
+  const key = keyOf(band, album);
+  await updateBands(list => {
+    if (list.some(e => same(e.key, key))) throw new Error(`"${key}" is already on the list.`);
+    return [...list, mk(band, album)];
+  }, `Add ${key}`);
+  return key;
+}
+
+async function editEntry(oldKey, band, album) {
+  const newKey = keyOf(band, album);
+  await updateBands(list => {
+    const i = list.findIndex(e => e.key === oldKey);
+    if (i < 0) throw new Error(`"${oldKey}" isn't on the list anymore.`);
+    if (list.some((e, j) => j !== i && same(e.key, newKey))) throw new Error(`"${newKey}" is already on the list.`);
+    const next = [...list]; next[i] = mk(band, album); return next;
+  }, `Edit ${oldKey} → ${newKey}`);
+  // Keep a picked entry picked under its new name.
+  if (newKey !== oldKey) {
+    await loadPicks();
+    if (picked.includes(oldKey))
+      await updatePicks(l => l.map(x => x === oldKey ? newKey : x), `Rename pick ${oldKey} → ${newKey}`);
+  }
+  if (current && current.key === oldKey) showMessage('Tap SPIN to start');
+  return newKey;
+}
+
+async function deleteEntry(key) {
+  await updateBands(list => {
+    if (!list.some(e => e.key === key)) throw new Error(`"${key}" isn't on the list anymore.`);
+    return list.filter(e => e.key !== key);
+  }, `Remove ${key}`);
+  await loadPicks();
+  if (picked.includes(key)) await updatePicks(l => l.filter(x => x !== key), `Remove pick ${key}`);
+  if (current && current.key === key) showMessage('Tap SPIN to start');
+}
+
 function remaining() { const p = new Set(picked); return allBands.filter(e => !p.has(e.key)); }
 
+// ---------- prize wheel ----------
+const TAU = Math.PI * 2;
+const canvas = $('wheelCanvas');
+let wheelEntries = [];  // slices currently drawn, clockwise from the top
+let wheelAngle = 0;     // current rotation in radians
+let spinning = false;
+
+function fitText(ctx, text, max) {
+  if (ctx.measureText(text).width <= max) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; ctx.measureText(text.slice(0, m) + '…').width <= max ? lo = m : hi = m - 1; }
+  return text.slice(0, lo).trimEnd() + '…';
+}
+
+function drawWheel() {
+  const size = canvas.clientWidth;
+  if (!size) return;
+  const dpr = window.devicePixelRatio || 1, px = Math.round(size * dpr);
+  if (canvas.width !== px) canvas.width = canvas.height = px;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+
+  const c = size / 2, R = c - 7, n = wheelEntries.length, hubR = R * 0.27;
+  ctx.beginPath(); ctx.arc(c, c, c, 0, TAU); ctx.fillStyle = '#2e3192'; ctx.fill();   // rim
+  if (!n) {
+    ctx.beginPath(); ctx.arc(c, c, R, 0, TAU); ctx.fillStyle = '#2a2f38'; ctx.fill();
+    return;
+  }
+  const seg = TAU / n;
+  const fs = Math.max(7, Math.min(15, seg * R * 0.6 * 0.8));
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.rotate(wheelAngle);
+  ctx.font = `600 ${fs}px system-ui, -apple-system, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const a0 = -Math.PI / 2 + i * seg;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, a0, a0 + seg); ctx.closePath();
+    ctx.fillStyle = `hsl(${(i * 360 / n + 8) % 360}, 72%, 63%)`;
+    ctx.fill();
+    if (n > 1) { ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.save();
+    ctx.rotate(a0 + seg / 2);
+    ctx.fillStyle = '#15171c';
+    const e = wheelEntries[i];
+    ctx.fillText(fitText(ctx, e.album ? `${e.band} – ${e.album}` : e.band, R - hubR - 20), R - 10, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// The slice under the top pointer for a given rotation.
+function sliceAt(angle, n) { return Math.floor((((-angle) % TAU) + TAU) % TAU / (TAU / n)); }
+
+function spinAndPick() {
+  if (spinning || busy) return;
+  const left = remaining();
+  if (!left.length) return;
+  wheelEntries = left;
+  const pool = left.length > 1 && current ? left.filter(e => e.key !== current.key) : left;
+  const win = pool[Math.floor(Math.random() * pool.length)];
+  const n = left.length, seg = TAU / n, w = left.indexOf(win);
+  // Land somewhere inside the winning slice, not always dead center.
+  const target = -(w + 0.5) * seg + (Math.random() - 0.5) * seg * 0.7;
+  const start = wheelAngle;
+  const end = start + TAU * 5 + ((((target - start) % TAU) + TAU) % TAU);
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dur = reduced ? 0 : 4500;
+
+  spinning = true;
+  $('hub').disabled = $('yesBtn').disabled = true;
+  showMessage('…');
+  setStatus('');
+  const t0 = performance.now();
+  const frame = t => {
+    const p = dur ? Math.min(1, (t - t0) / dur) : 1;
+    wheelAngle = start + (end - start) * (1 - Math.pow(1 - p, 4));   // ease out
+    drawWheel();
+    if (p < 1) return requestAnimationFrame(frame);
+    wheelAngle = end % TAU;
+    spinning = false;
+    $('hub').disabled = $('yesBtn').disabled = false;
+    showPick(win);
+    render();
+  };
+  requestAnimationFrame(frame);
+}
+
+// ---------- UI ----------
 function setStatus(msg, isErr) {
   $('status').textContent = msg || '';
   $('status').classList.toggle('err', !!isErr);
 }
 function setBusy(b) {
-  ['yesBtn', 'resetBtn', 'refreshBtn'].forEach(id => $(id).disabled = b);
+  busy = b;
+  ['yesBtn', 'resetBtn', 'refreshBtn', 'saveAdd', 'hub'].forEach(id => $(id).disabled = b);
+  document.querySelectorAll('#entries button').forEach(btn => btn.disabled = b);
 }
 
 function render() {
@@ -281,8 +488,13 @@ function render() {
     li.appendChild(undo);
     $('pickedList').appendChild(li);
   });
-  if ($('wheel')) $('wheel').classList.toggle('off', left.length === 0);
-  if (left.length === 0 && allBands.length) showMessage('Every band has been picked! 🎉');
+  if (!spinning) {
+    wheelEntries = left;
+    drawWheel();
+    $('hub').disabled = busy || left.length === 0;
+  }
+  if (left.length === 0 && allBands.length && !current) showMessage('Every band has been picked! 🎉');
+  renderBrowse();
 }
 
 function showMessage(msg) {
@@ -293,25 +505,21 @@ function showMessage(msg) {
   $('spinHint').classList.add('hidden');
 }
 
-function randomize() {
-  const left = remaining();
-  if (!left.length) return render();
-  const pool = left.length > 1 && current ? left.filter(e => e.key !== current.key) : left;
-  current = pool[Math.floor(Math.random() * pool.length)];
+function showPick(entry) {
+  current = entry;
   $('pick').innerHTML = '';
   const wrap = document.createElement('div');
-  wrap.textContent = current.band;
-  if (current.album) {
+  wrap.textContent = entry.band;
+  if (entry.album) {
     const al = document.createElement('div');
     al.className = 'album';
-    al.textContent = current.album;
+    al.textContent = entry.album;
     wrap.appendChild(al);
   }
   $('pick').appendChild(wrap);
   $('pick').classList.remove('empty');
   $('choiceRow').classList.remove('hidden');
   $('spinHint').classList.remove('hidden');
-  setStatus('');
 }
 
 async function run(task, doneMsg) {
@@ -326,56 +534,133 @@ async function acceptPick() {
   const name = current.key;
   const ok = await run(() => updatePicks(l => l.includes(name) ? l : [...l, name], `Picked ${name}`),
                        '✓ Saved to the shared list');
-  if (ok) showMessage(`✓ ${name} — removed from the list`);
+  if (ok) { showMessage(`✓ ${name} — removed from the list`); render(); }
 }
 
 async function refresh(quiet) {
+  if (spinning) return;
   if (!quiet) setStatus('Refreshing…');
   try {
-    const [csv] = await Promise.all([
-      loadBandsText(),
-      loadPicks()
-    ]);
+    const [csv] = await Promise.all([loadBandsText(), loadPicks()]);
     allBands = parseCSV(csv);
     setStatus(quiet ? '' : 'Up to date');
   } catch (e) { setStatus(e.message, true); }
   render();
 }
 
+// ---------- browse, edit, delete ----------
+let editingKey = null;
+
+function renderBrowse() {
+  if ($('browse').classList.contains('hidden')) return;
+  const q = $('searchInput').value.trim().toLowerCase();
+  const p = new Set(picked);
+  const list = allBands
+    .filter(e => !q || e.key.toLowerCase().includes(q))
+    .sort((a, b) => a.key.localeCompare(b.key, undefined, { sensitivity: 'base' }));
+  $('browseCount').textContent = q ? `· ${list.length} of ${allBands.length}` : `· ${allBands.length}`;
+  const ul = $('entries');
+  ul.innerHTML = '';
+  if (!list.length) {
+    const li = document.createElement('li');
+    li.className = 'entry';
+    li.textContent = q ? 'No matches.' : 'The list is empty.';
+    ul.appendChild(li);
+  }
+  list.forEach(e => {
+    const li = document.createElement('li');
+    li.className = 'entry';
+    const btn = (label, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = fn; b.disabled = busy; return b; };
+
+    if (editingKey === e.key) {
+      li.classList.add('editing');
+      const bandIn = document.createElement('input'); bandIn.value = e.band; bandIn.placeholder = 'Artist / Band';
+      const albumIn = document.createElement('input'); albumIn.value = e.album; albumIn.placeholder = 'Album (optional)';
+      const save = async () => {
+        const band = bandIn.value.trim(), album = albumIn.value.trim();
+        if (!band) { setStatus('The artist name can\'t be empty.', true); return bandIn.focus(); }
+        if (band === e.band && album === e.album) { editingKey = null; return renderBrowse(); }
+        let newKey;
+        const ok = await run(async () => { newKey = await editEntry(e.key, band, album); }, '');
+        if (ok) { editingKey = null; setStatus(`✓ Updated to ${newKey}`); render(); }
+      };
+      [bandIn, albumIn].forEach(inp => inp.onkeydown = ev => { if (ev.key === 'Enter') save(); if (ev.key === 'Escape') { editingKey = null; renderBrowse(); } });
+      li.append(bandIn, albumIn,
+        btn('Save', 'primary', save),
+        btn('Cancel', 'ghost', () => { editingKey = null; renderBrowse(); }));
+      ul.appendChild(li);
+      setTimeout(() => bandIn.focus(), 0);
+      return;
+    }
+
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = e.band;
+    if (e.album) { const em = document.createElement('em'); em.textContent = e.album; name.appendChild(em); }
+    li.appendChild(name);
+    if (p.has(e.key)) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = 'picked'; li.appendChild(chip); }
+    li.appendChild(btn('Edit', 'ghost', () => { editingKey = e.key; renderBrowse(); }));
+    const del = btn('Delete', 'ghost danger', () => {
+      if (!del.dataset.armed) {               // first tap asks for a second tap
+        del.dataset.armed = '1';
+        del.textContent = 'Tap again';
+        setTimeout(() => { delete del.dataset.armed; del.textContent = 'Delete'; }, 4000);
+        return;
+      }
+      run(() => deleteEntry(e.key), `✓ Removed ${e.key}`);
+    });
+    li.appendChild(del);
+    ul.appendChild(li);
+  });
+}
+
+// ---------- token reminder ----------
+function checkToken() {
+  const b = $('tokenBanner'), exp = getSetting('tokenExpires');
+  if (!token() || !exp) return b.classList.add('hidden');
+  const end = new Date(exp + 'T23:59:59');
+  const days = Math.ceil((end - Date.now()) / 864e5);
+  if (isNaN(days) || days > REMIND_DAYS) return b.classList.add('hidden');
+  b.classList.remove('hidden');
+  b.classList.toggle('expired', days <= 0);
+  $('tokenMsg').textContent = days <= 0
+    ? 'Your GitHub token has expired, so picks and edits can\'t be saved. Make a new token and paste it in Settings.'
+    : `Your GitHub token expires in ${days} day${days === 1 ? '' : 's'} (${end.toLocaleDateString()}). Make a new one and paste it in Settings before then.`;
+}
+
 function openSetup() {
   $('repoInput').value = repo();
   $('tokenInput').value = '';
   $('tokenInput').placeholder = token() ? '(saved — leave blank to keep)' : 'github_pat_…';
+  $('tokenExpInput').value = getSetting('tokenExpires');
   $('setup').classList.remove('hidden');
+  $('setup').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-// Spin the wheel, then reveal the pick when it stops.
-let spinning = false;
-function spinAndPick() {
-  if (spinning || !remaining().length) return;
-  const wheel = $('wheel');
-  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!wheel || reduced) return randomize();
-  spinning = true;
-  $('yesBtn').disabled = true;
-  $('pick').textContent = '…';
-  $('pick').classList.add('empty');
-  wheel.classList.remove('spinning');
-  void wheel.offsetWidth;            // restart the animation
-  wheel.classList.add('spinning');
-  setTimeout(() => {
-    wheel.classList.remove('spinning');
-    spinning = false;
-    $('yesBtn').disabled = false;
-    randomize();
-  }, 900);
+// ---------- install as an app ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+  $('installBtn').classList.remove('hidden');
+});
+$('installBtn').onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null;
+  $('installBtn').classList.add('hidden');
+};
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-if ($('wheel')) {
-  $('wheel').onclick = spinAndPick;
-  $('wheel').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); spinAndPick(); } };
-}
+
+// ---------- wiring ----------
+$('hub').onclick = spinAndPick;
+canvas.onclick = spinAndPick;
 $('yesBtn').onclick = acceptPick;
 $('refreshBtn').onclick = () => refresh(false);
+
 $('addBtn').onclick = () => {
   const f = $('addForm');
   f.classList.toggle('hidden');
@@ -388,10 +673,8 @@ $('cancelAdd').onclick = () => { $('addForm').classList.add('hidden'); $('artist
 $('saveAdd').onclick = async () => {
   const band = $('artistInput').value.trim(), album = $('albumInput').value.trim();
   if (!band) { setStatus('Enter an artist or band name.', true); $('artistInput').focus(); return; }
-  $('saveAdd').disabled = true;
   let key;
   const ok = await run(async () => { key = await addBand(band, album); }, '');
-  $('saveAdd').disabled = false;
   if (ok) {
     setStatus(`✓ Added ${key}`);
     $('artistInput').value = $('albumInput').value = '';
@@ -399,24 +682,47 @@ $('saveAdd').onclick = async () => {
   }
 };
 ['artistInput', 'albumInput'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('saveAdd').click(); }));
-$('settingsBtn').onclick = () => $('setup').classList.toggle('hidden') || openSetup();
+
+$('browseBtn').onclick = () => {
+  const b = $('browse');
+  b.classList.toggle('hidden');
+  if (!b.classList.contains('hidden')) {
+    editingKey = null;
+    renderBrowse();
+    if (!token()) setStatus('View only. Connect this device in Settings to edit or delete.');
+    b.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+};
+$('closeBrowse').onclick = () => { $('browse').classList.add('hidden'); editingKey = null; };
+$('searchInput').oninput = () => { editingKey = null; renderBrowse(); };
+
+$('settingsBtn').onclick = () => $('setup').classList.contains('hidden') ? openSetup() : $('setup').classList.add('hidden');
+$('bannerSettings').onclick = openSetup;
 $('resetBtn').onclick = () => {
   if (!picked.length) return;
   run(() => updatePicks(() => [], 'Reset all picks'), 'All picks reset on every device')
     .then(ok => ok && showMessage('Tap SPIN to start'));
 };
 $('saveSetup').onclick = () => {
+  const newToken = $('tokenInput').value.trim();
+  const exp = $('tokenExpInput').value;
   setSetting('repo', $('repoInput').value.trim());
-  if ($('tokenInput').value.trim()) setSetting('token', $('tokenInput').value.trim());
+  if (newToken) setSetting('token', newToken);
+  // A new token with the old date left in place means the date is stale; clear it.
+  setSetting('tokenExpires', newToken && exp === getSetting('tokenExpires') ? '' : exp);
   $('setup').classList.add('hidden');
+  checkToken();
   refresh(false);
 };
-$('forgetSetup').onclick = () => { setSetting('token', ''); openSetup(); setStatus('Token removed from this device'); };
+$('forgetSetup').onclick = () => { setSetting('token', ''); setSetting('tokenExpires', ''); checkToken(); openSetup(); setStatus('Token removed from this device'); };
 
+window.addEventListener('resize', () => { if (!spinning) drawWheel(); });
 // Pick up changes made on other devices when you come back to this tab.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkToken(); refresh(true); } });
 
-refresh(true).then(() => { if (!token()) setStatus('View only — open Settings to connect this device.'); });
+drawWheel();
+checkToken();
+refresh(true).then(() => { if (!token()) setStatus('View only. Open Settings to connect this device.'); });
 </script>
 </body>
 </html>
